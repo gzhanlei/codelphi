@@ -63,6 +63,9 @@ export async function publishBehaviorWorkspace(input: {
   if (!product.currentVersionId || !product.currentRevisionSha) throw new Error(`产品 ${input.slug} 账本还没有版本：首次发布请用旧管线（publish --full）建基线，增量提案要有 base`);
   const binding = product.repository;
   if (!binding) throw new Error(`产品 ${input.slug} 没有绑定仓库：先在设置页绑定，或用旧管线发布一次`);
+  // context 可能不带 host；github 的规范主机名是 github.com（与 lockRepository 的 reconcileHost 同一判定面）。
+  const host = binding.host ?? (binding.provider === "github" ? "github.com" : null);
+  if (binding.provider !== "local" && host === null) throw new Error(`产品 ${input.slug} 的仓库绑定缺主机名且无法从 provider 推导`);
 
   // 变更窗口：账本基线提交 → 本次提交。
   const diffText = await unifiedDiff(manifest.repositoryRoot, product.currentRevisionSha, manifest.revision);
@@ -97,7 +100,7 @@ export async function publishBehaviorWorkspace(input: {
     idempotencyKey: randomUUID(),
     mode: "incremental",
     language: "zh-CN",
-    repository: { repositoryId: binding.repositoryId, provider: binding.provider, host: binding.host, owner: binding.owner, name: binding.name },
+    repository: { repositoryId: binding.repositoryId, provider: binding.provider, host, owner: binding.owner, name: binding.name },
     revision: { sha: manifest.revision, treeSha: manifest.treeSha, committedAt: new Date().toISOString(), title, branch: manifest.branch },
     base: { specVersionId: product.currentVersionId, sha: product.currentRevisionSha },
     window: {
@@ -119,10 +122,14 @@ export async function publishBehaviorWorkspace(input: {
     coverage: {
       implFilesAssembled: indexFiles.length,
       implFilesTotal: indexFiles.length,
+      implBytesAssembled: indexFiles.reduce((t, f) => t + Buffer.byteLength(f.text, "utf8"), 0),
+      implBytesTotal: indexFiles.reduce((t, f) => t + Buffer.byteLength(f.text, "utf8"), 0),
       partitionsUsed: candidates.partitions,
       partitionsCapped: false,
       diffTotalPaths: windowFiles.files.length,
-      diffOmittedPaths: 0,
+      diffSelectedPaths: indexFiles.length,
+      diffOmittedPaths: Math.max(0, windowFiles.files.length - indexFiles.length),
+      primaryRangesOmitted: 0,
     },
     flows: [],
     presentation: null,
