@@ -417,7 +417,7 @@ export function foldVariantFeatures(previousFeatures: SpecFeature[], features: S
   return { features: result, folds };
 }
 
-export async function insertSpecVersion(connection: PoolConnection, run: RunContext, result: AnalysisResult, options: { affectedKeys?: ReadonlySet<string>; behavioralChangePaths?: ReadonlySet<string>; changedHunksByPath?: ReadonlyMap<string, readonly PatchHunk[]>; base?: "latest" | "beforeRun"; baseVersionId?: number | null; changeFiles?: readonly { path: string; status: string; patch: string }[]; fullAnalysis?: boolean; coverageComplete?: boolean } = {}): Promise<{ specVersionId: number; specChanges: ReleaseChangeFact[]; baseline?: boolean; features: ReturnType<typeof mergeSpecSources>; collapse: SpecVersionCollapse | null; featureCollapses: FeatureCollapse[]; misplacedScenarios: MisplacedScenario[]; identityHijacksDropped: number; featureFolds: FeatureFold[]; scenarioIdByLocalKey: Map<string, number>; identities?: VersionIdentityPlan | null }> {
+export async function insertSpecVersion(connection: PoolConnection, run: RunContext, result: AnalysisResult, options: { affectedKeys?: ReadonlySet<string>; behavioralChangePaths?: ReadonlySet<string>; changedHunksByPath?: ReadonlyMap<string, readonly PatchHunk[]>; base?: "latest" | "beforeRun"; baseVersionId?: number | null; changeFiles?: readonly { path: string; status: string; patch: string }[]; fullAnalysis?: boolean; coverageComplete?: boolean; rebaseline?: boolean } = {}): Promise<{ specVersionId: number; specChanges: ReleaseChangeFact[]; baseline?: boolean; features: ReturnType<typeof mergeSpecSources>; collapse: SpecVersionCollapse | null; featureCollapses: FeatureCollapse[]; misplacedScenarios: MisplacedScenario[]; identityHijacksDropped: number; featureFolds: FeatureFold[]; scenarioIdByLocalKey: Map<string, number>; identities?: VersionIdentityPlan | null }> {
   const execute: Execute = (statement, parameters) => connection.execute(statement, parameters);
   const [previous, manual, loadedTombstones] = await Promise.all([loadPreviousSpec(connection, run, options.base, options.baseVersionId), loadManualSpec(connection, run.productId), loadManualTombstones(connection, run.productId)]);
   // 身份要先读好：墓碑要按身份加宽，合并时就得知道每个名字对应哪个身份。后面给这一版算身份，用的也是这两份。
@@ -470,7 +470,10 @@ export async function insertSpecVersion(connection: PoolConnection, run: RunCont
   // scripts/ 弱覆盖 push 流失 222 条跨功能场景。全模式生效：全量输出与上一版按锚点级
   // carry 合并，唯一丢弃依据=证据锚点与本次行为变更 hunk 相交（行为真变了）或证据无行号
   // （保守）。manual 保护与 AI 重发同引用去重不受影响；首分析 previous=null 时为 no-op。
-  generated = preserveUnchangedEvidence(previous?.features ?? [], generated, options.behavioralChangePaths ?? new Set<string>(), { changedHunksByPath: options.changedHunksByPath });
+  // re-baseline：替换是提案显式声明的（base 必须匹配当前版本），不按锚点保真把旧描述加回。
+  if (options.rebaseline !== true) {
+    generated = preserveUnchangedEvidence(previous?.features ?? [], generated, options.behavioralChangePaths ?? new Set<string>(), { changedHunksByPath: options.changedHunksByPath });
+  }
   const features = mergeSpecSources(generated, manual, tombstones, carried);
   // BM-11 功能级变体折叠（跨 run）：变体命名并入上一版既有身份，改名型重命名回旧键、
   // 并存型场景并入 carried 特征——快照/diff/工作台三个面共用这份折叠结果。
@@ -497,7 +500,8 @@ export async function insertSpecVersion(connection: PoolConnection, run: RunCont
     }) : undefined,
   });
   // 保留不确定的消失时也要带着墓碑：人工下线的条目不是“没覆盖到”，不能在这里以旧名字回来。
-  const activatedFeatures = preserveUncertainDisappearances(previousCanonical?.features ?? [], finalFeatures, changes, tombstones);
+  // re-baseline：本版缺失的条目是有意不携带的（保留在历史版本里），不做未决回填。
+  const activatedFeatures = options.rebaseline === true ? finalFeatures : preserveUncertainDisappearances(previousCanonical?.features ?? [], finalFeatures, changes, tombstones);
   const visibilityConflicts = detectVisibilityConflicts(activatedFeatures);
   if (visibilityConflicts.length > 0) {
     console.error("[spec] visibility outcome conflicts rejected", { runId: run.id, conflicts: visibilityConflicts.map((conflict) => ({ feature: conflict.feature, token: conflict.token })) });

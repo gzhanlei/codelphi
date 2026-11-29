@@ -76,6 +76,18 @@ describe("POST /api/products/[slug]/analysis-proposals", () => {
     expect(publishProposal).not.toHaveBeenCalled();
   });
 
+  it("accepts a rebaseline proposal and forwards it unchanged to publishProposal", async () => {
+    loadPublishTarget.mockResolvedValue(target);
+    publishProposal.mockResolvedValue(receipt);
+    const payload = body();
+    payload.mode = "rebaseline";
+    payload.base = { specVersionId: 334, sha: "b".repeat(40) };
+    payload.coverage = { implFilesAssembled: 10, implFilesTotal: 10, implBytesAssembled: 1000, implBytesTotal: 1000, partitionsUsed: 2, partitionsCapped: false, diffTotalPaths: 3, diffSelectedPaths: 3, diffOmittedPaths: 0, primaryRangesOmitted: 0 };
+    const response = await post(request(sealProposal(payload)));
+    expect(response.status).toBe(200);
+    expect(publishProposal.mock.calls[0][1].mode).toBe("rebaseline");
+  });
+
   it("accepts an incremental proposal and forwards it unchanged to publishProposal", async () => {
     execute.mockReset();
     verifyApiKey.mockResolvedValue(writer);

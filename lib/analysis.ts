@@ -63,7 +63,7 @@ export interface RunContext {
   productName: string;
   /** 计费账户（= organization_id），run 创建时固化；结算禁止执行期读 cookie（契约 §4.8/B13）。 */
   accountId?: number | null;
-  analyzeMode?: "full" | "incremental";
+  analyzeMode?: "full" | "incremental" | "rebaseline";
   /** 分析输出语言（migration 072）：决定提取/发布稿/问答各 prompt 的语言段；缺省按 zh-CN。 */
   outputLanguage?: "zh-CN" | "en";
   /** 这个 run 该不该由服务端执行（lib/analysis-executor）。loadRun 读出来；自己构造 run 的调用方不填就是托管。 */
@@ -266,7 +266,7 @@ export interface SavedResult {
  * 那边的锁、绑定和基线核对都在同一个事务里（修订稿 §4.6）。
  * 这里不开事务、不提交、不回滚、不归还连接。
  */
-export async function saveResultInTransaction(connection: PoolConnection, run: RunContext, result: AnalysisResult, change: ChangeContext, affectedKeys: ReadonlySet<string> | null = null, coverage?: AnalysisCoverageReceipt, behaviorLinks: readonly AnchorScenarioLink[] = []): Promise<SavedResult> {
+export async function saveResultInTransaction(connection: PoolConnection, run: RunContext, result: AnalysisResult, change: ChangeContext, affectedKeys: ReadonlySet<string> | null = null, coverage?: AnalysisCoverageReceipt, behaviorLinks: readonly AnchorScenarioLink[] = [], flags: { rebaseline?: boolean } = {}): Promise<SavedResult> {
   const latestRunId = await loadLatestRunId(connection, run);
   const activate = latestRunId === run.id;
   if (activate) {
@@ -284,7 +284,7 @@ export async function saveResultInTransaction(connection: PoolConnection, run: R
       .filter((file) => behavioralPaths.has(file.path))
       .map((file) => [file.path, file.hunks ?? parsePatchHunks(file.patch)] as const),
   );
-  const { specVersionId, specChanges, baseline, features: mergedFeatures, collapse, featureCollapses, misplacedScenarios, identityHijacksDropped, featureFolds, scenarioIdByLocalKey, identities = null } = await insertSpecVersion(connection, run, result, { ...(affectedKeys ? { affectedKeys } : {}), behavioralChangePaths: behavioralPaths, changedHunksByPath, base: activate ? "latest" : "beforeRun", baseVersionId: run.baseCapturedAt ? run.baseSpecVersionId : undefined, changeFiles: change.files, fullAnalysis: affectedKeys === null, coverageComplete: affectedKeys === null && coverage?.coverageRatio === 1 && !coverage.partitionsCapped && coverage.diffOmittedPaths === 0 });
+  const { specVersionId, specChanges, baseline, features: mergedFeatures, collapse, featureCollapses, misplacedScenarios, identityHijacksDropped, featureFolds, scenarioIdByLocalKey, identities = null } = await insertSpecVersion(connection, run, result, { ...(affectedKeys ? { affectedKeys } : {}), behavioralChangePaths: behavioralPaths, changedHunksByPath, base: activate ? "latest" : "beforeRun", baseVersionId: run.baseCapturedAt ? run.baseSpecVersionId : undefined, changeFiles: change.files, fullAnalysis: affectedKeys === null, coverageComplete: affectedKeys === null && coverage?.coverageRatio === 1 && !coverage.partitionsCapped && coverage.diffOmittedPaths === 0, ...(flags.rebaseline ? { rebaseline: true } : {}) });
   if (activate) {
     // BM-11 别名登记：变体名 → canonical 旧键，走 feature_aliases 显式归并通道
     // （migrations/030；progress-summary 的历史 spec_changes 归并已消费该表）。幂等 INSERT IGNORE。
@@ -304,8 +304,9 @@ export async function saveResultInTransaction(connection: PoolConnection, run: R
   // B1：覆盖率回执与规格版本同事务落库（append-only，历史版本可回溯）
   if (coverage) await saveCoverageReceipt(connection, specVersionId, coverage);
   if (collapse) {
-    console.error("[spec] suspected spec collapse", { runId: run.id, specVersionId, previousScenarios: collapse.previousScenarios, currentScenarios: collapse.currentScenarios, activate });
-    if (activate) throw new Error(`spec_collapse_rejected:${collapse.previousScenarios}->${collapse.currentScenarios}`);
+    console.error("[spec] suspected spec collapse", { runId: run.id, specVersionId, previousScenarios: collapse.previousScenarios, currentScenarios: collapse.currentScenarios, activate, rebaseline: flags.rebaseline === true });
+    // re-baseline 的收缩是提案显式声明的替换（base 必须匹配当前版本才进得来），不按坍缩事故拒绝。
+    if (activate && flags.rebaseline !== true) throw new Error(`spec_collapse_rejected:${collapse.previousScenarios}->${collapse.currentScenarios}`);
   }
   if (activate) {
     // P0(I1):下线基准必须是 carry-forward 合并后的完整规格——用 AI 原始输出会让

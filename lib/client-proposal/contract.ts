@@ -113,7 +113,7 @@ const proposalFieldsSchema = z.object({
   contractVersion: z.string().min(1).max(32),
   artifactKind: z.literal(PROPOSAL_ARTIFACT_KIND),
   idempotencyKey: uuid,
-  mode: z.enum(["full", "incremental"]),
+  mode: z.enum(["full", "incremental", "rebaseline"]),
   /** 提案文本的语言。规格版本的 output_language 按它记。 */
   language: z.enum(["zh-CN", "en"]),
   repository: repositoryIdentitySchema,
