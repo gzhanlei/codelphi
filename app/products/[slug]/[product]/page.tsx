@@ -121,7 +121,11 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
 
   const productBase = productBasePath(access.organization.slug, slug);
   const detailsView = view === "spec" || view === "changes" ? view : ["overview", "map", "notes", "journeys", "settings"].includes(view) ? "overview" : "changes";
-  const details = await getProductDetails(slug, access.product.organizationId, { view: detailsView });
+  // 页面数据缓存（与匿名演示同一实例，键含组织 id）：概览的数据加载是秒级，视图切换不应每次全量重算。
+  // 权限（canEdit 等）在缓存外单独计算，不受影响。
+  const details = await readPublicDemoCache(`${access.product.organizationId}:${slug}:${detailsView}`, () =>
+    getProductDetails(slug, access.product.organizationId, { view: detailsView }),
+  );
   if (!details) notFound();
   const overview = buildProductOverview({ ...details, productBase }, locale);
   const isOrganizationMember = access.via === "organization";

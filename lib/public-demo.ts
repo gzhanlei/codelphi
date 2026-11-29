@@ -7,7 +7,7 @@ interface PublicDemoCacheEntry {
   pending?: Promise<unknown>;
 }
 
-export function createPublicDemoCache({ ttlMs = 15_000, now = Date.now }: { ttlMs?: number; now?: () => number } = {}) {
+export function createPublicDemoCache({ ttlMs = 300_000, now = Date.now }: { ttlMs?: number; now?: () => number } = {}) {
   const entries = new Map<string, PublicDemoCacheEntry>();
   return async function cached<T>(key: string, loader: () => Promise<T>): Promise<T> {
     const existing = entries.get(key);
