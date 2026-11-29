@@ -9,6 +9,7 @@ import { resolveCompletionBackend } from "../lib/snapshot/host-ai";
 import { standaloneGatewayHost, type CompletionUsageHandler } from "../lib/llm-client";
 import type { SnapshotProgressEvent } from "../lib/snapshot/types";
 import { configMain, consoleIo, publishMain, statusMain } from "../lib/client-publish/cli";
+import { behaviorMain } from "../lib/behavior-engine/cli";
 
 class SnapshotCliError extends Error {
   constructor(readonly code: string, message: string) {
@@ -328,6 +329,11 @@ async function clientCommandMain(argv: string[], dependencies: CliDependencies) 
 }
 
 export async function main(argv = process.argv.slice(2), dependencies: CliDependencies = {}) {
+  if (argv[0] === "behavior") {
+    const stdout = dependencies.stdout ?? ((message: string) => console.log(message));
+    const stderr = dependencies.stderr ?? ((message: string) => console.error(message));
+    return behaviorMain(argv.slice(1), { stdout, stderr, environment: dependencies.environment ?? process.env });
+  }
   if (argv[0] === "config" || argv[0] === "publish" || argv[0] === "status") return clientCommandMain(argv, dependencies);
   if (argv[0] === "prepare" || argv[0] === "finalize" || argv[0] === "show" || argv[0] === "complete" || argv[0] === "upload") return workspaceMain(argv, dependencies);
   const language = languageFromArgv(argv);

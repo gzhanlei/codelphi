@@ -49,6 +49,12 @@ Radar 是一个独立 Skill：分析本地 Git 仓库或公开 GitHub 仓库，�
 node codelphi-radar/scripts/snapshot.cjs prepare /path/to/repo --workdir .radar-work --language zh-CN
 CODELPHI_SKILL_HOST=claude-code node codelphi-radar/scripts/snapshot.cjs complete --workdir .radar-work --concurrency 4
 node codelphi-radar/scripts/snapshot.cjs finalize --workdir .radar-work
+
+行为引擎（发布对账，v2）：
+node codelphi-radar/scripts/snapshot.cjs behavior prepare /path/to/repo --workdir .behavior-work --dir <模块目录> --exclude <排除正则>
+CODELPHI_SKILL_HOST=claude-code node codelphi-radar/scripts/snapshot.cjs behavior complete --workdir .behavior-work --concurrency 4
+node codelphi-radar/scripts/snapshot.cjs behavior govern --workdir .behavior-work
+node codelphi-radar/scripts/snapshot.cjs behavior reconcile --workdir .behavior-work --from <上一版工作目录> --digest
 ```
 
 `complete` 按序探测完成通道：standalone AI 配置（`--env-file` 或 `AI_API_KEY`/`AI_MODEL`）→ 宿主注入的显式桥（`CODELPHI_HOST_AI_BRIDGE_URL`/`TOKEN` 或 `CODELPHI_HOST_AI_COMMAND`/`CODELPHI_HOST_AI_ARGS_JSON`）→ 当前宿主自己的 headless CLI（用 `CODELPHI_SKILL_HOST` 标明宿主身份：`claude-code`、`codex`、`gemini`、`cursor`、`kimi`、`qwen`、`opencode`、`antigravity`——绝不跨厂商探测）。全部不可用时输出原因并回退为宿主逐个执行工作单。`--ref` 固定版本，重复 `--scope` 限定 monorepo 范围，`--language en` 生成英文报告。

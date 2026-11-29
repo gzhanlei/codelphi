@@ -49,6 +49,12 @@ The target can also be a local repository path. The host runs `prepare` to pin t
 node codelphi-radar/scripts/snapshot.cjs prepare /path/to/repo --workdir .radar-work --language zh-CN
 CODELPHI_SKILL_HOST=claude-code node codelphi-radar/scripts/snapshot.cjs complete --workdir .radar-work --concurrency 4
 node codelphi-radar/scripts/snapshot.cjs finalize --workdir .radar-work
+
+行为引擎（发布对账，v2）：
+node codelphi-radar/scripts/snapshot.cjs behavior prepare /path/to/repo --workdir .behavior-work --dir <模块目录> --exclude <排除正则>
+CODELPHI_SKILL_HOST=claude-code node codelphi-radar/scripts/snapshot.cjs behavior complete --workdir .behavior-work --concurrency 4
+node codelphi-radar/scripts/snapshot.cjs behavior govern --workdir .behavior-work
+node codelphi-radar/scripts/snapshot.cjs behavior reconcile --workdir .behavior-work --from <上一版工作目录> --digest
 ```
 
 `complete` probes completion backends in order: standalone AI config (`--env-file` or `AI_API_KEY`/`AI_MODEL`) → a host-injected bridge (`CODELPHI_HOST_AI_BRIDGE_URL`/`TOKEN` or `CODELPHI_HOST_AI_COMMAND`/`CODELPHI_HOST_AI_ARGS_JSON`) → the current host's own headless CLI (declared via `CODELPHI_SKILL_HOST`: `claude-code`, `codex`, `gemini`, `cursor`, `kimi`, `qwen`, `opencode`, `antigravity` — never probed across vendors). When nothing is available it prints the reasons and falls back to per-order agent execution. Use `--ref` to pin a revision and repeatable `--scope` to limit a monorepo; `--language en` produces an English report.
