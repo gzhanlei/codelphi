@@ -35,11 +35,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ sl
 
   let raw: unknown;
   try {
-    raw = await assembleJsonBody(request, identity, { name: "analysis-proposals", limit: 10, windowSeconds: 3600 });
+    // 不设上传配额：调用方已持 snapshot_write key（见 requireSnapshotWriteKey），配额挡不住匿名滥用，只会挡住治理批处理。
+    raw = await assembleJsonBody(request, identity);
   } catch (error) {
-    if (error instanceof Error && error.message === CHUNKED_UPLOAD_ERRORS.rateLimited) {
-      return NextResponse.json({ error: "rate_limited" }, { status: 429, headers: { "Retry-After": "3600" } });
-    }
     if (error instanceof Error && error.message === CHUNKED_UPLOAD_ERRORS.invalidChunk) {
       return NextResponse.json({ error: "invalid_chunk" }, { status: 400 });
     }

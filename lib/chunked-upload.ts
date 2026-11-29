@@ -36,8 +36,10 @@ export interface UploadIdentity {
  * scope 把不同端点的分块隔开（一个端点一个常量，比如 "snapshot-import"），限流也按它分开记。
  * limit 是每个 key 在 windowSeconds 内完整上传的次数：每次完整上传计一次，分片的确认不计。
  */
-export async function assembleJsonBody(request: NextRequest, identity: UploadIdentity, scope: { name: string; limit: number; windowSeconds: number }): Promise<unknown> {
+/** scope 缺省 = 不限流（调用方已用 scope 化的 API key 鉴权；配额按路由显式开启）。 */
+export async function assembleJsonBody(request: NextRequest, identity: UploadIdentity, scope?: { name: string; limit: number; windowSeconds: number }): Promise<unknown> {
   const admit = async (body: Buffer): Promise<string> => {
+    if (!scope) return body.toString("utf8");
     const limit = await consumeRateLimit({ kind: "user", identity: `${scope.name}:${identity.keyId}`, limit: scope.limit, windowSeconds: scope.windowSeconds });
     if (!limit.allowed) throw new Error(CHUNKED_UPLOAD_ERRORS.rateLimited);
     return body.toString("utf8");
@@ -54,10 +56,11 @@ export async function assembleJsonBody(request: NextRequest, identity: UploadIde
     throw new Error(CHUNKED_UPLOAD_ERRORS.invalidChunk);
   }
   const now = Date.now();
-  let scopeUploads = uploadsByScope.get(scope.name);
+  const scopeName = scope?.name ?? "default";
+  let scopeUploads = uploadsByScope.get(scopeName);
   if (!scopeUploads) {
     scopeUploads = new Map();
-    uploadsByScope.set(scope.name, scopeUploads);
+    uploadsByScope.set(scopeName, scopeUploads);
   }
   for (const [key, entry] of scopeUploads) if (entry.expires < now) scopeUploads.delete(key);
   const uploadKey = `${identity.organizationId}#${importId}`;
