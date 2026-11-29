@@ -5,6 +5,7 @@ import { resolveCompletionBackend } from "../snapshot/host-ai.js";
 import { parseEnvFile } from "../env-file.js";
 import { prepareBehaviorWorkspace, completeBehaviorWorkspace, createBudgetedClient, budgetGuardedClient, type BehaviorScope } from "./workspace.js";
 import { governBehaviorWorkspace, reconcileBehaviorWorkspace } from "./pipeline.js";
+import { publishBehaviorWorkspace } from "./upload.js";
 import { Budget, loadPricing, estimateCostCny } from "./budget.js";
 import type { UsageRecord } from "./types.js";
 import type { SpecFeature } from "../spec-diff.js";
@@ -25,12 +26,14 @@ const USAGE = {
   behavior complete --workdir <目录> [--concurrency <并发>] [--env-file <凭证>] [--standalone] [--seed <规范名文件>]
   behavior govern  --workdir <目录>          （一次归组调用 + 人审单 + 规范层草案）
   behavior reconcile --workdir <目录> --from <上一版工作目录> [--digest] [--blob-url <仓库URL>]
+  behavior publish --workdir <目录> --slug <产品别名> [--title <发布标题>]
   behavior status  --workdir <目录>`,
   en: `Usage:
   behavior prepare <repo> --workdir <dir> [--rev <sha>] [--dir <dir>]... [--file <file>]... [--repo-wide] [--exclude <regex>]... [--budget-cny <amount>]
   behavior complete --workdir <dir> [--concurrency <n>] [--env-file <file>] [--standalone] [--seed <canonical names file>]
   behavior govern  --workdir <dir>          (one grouping call + review sheet + canonical draft)
   behavior reconcile --workdir <dir> --from <prev-workdir> [--digest] [--blob-url <url>]
+  behavior publish --workdir <dir> --slug <slug> [--title <title>]
   behavior status  --workdir <dir>`,
 };
 
@@ -73,6 +76,8 @@ export async function behaviorMain(argv: string[], io: CliIo): Promise<number> {
         digest: { type: "boolean", default: false },
         "blob-url": { type: "string" },
         title: { type: "string" },
+        slug: { type: "string" },
+        "server-url": { type: "string" },
         language: { type: "string" },
       },
     }) as { values: Record<string, string | string[] | boolean | undefined>; positionals: string[] };
@@ -186,6 +191,19 @@ export async function behaviorMain(argv: string[], io: CliIo): Promise<number> {
     if (command === "status" && workdir) {
       const manifest = JSON.parse(await readFile(resolve(join(workdir, "manifest.json")), "utf8")) as Record<string, unknown>;
       io.stdout(JSON.stringify({ engine: manifest.engine, revision: manifest.revision, scope: manifest.scope, budgetCapCny: manifest.budgetCapCny }, null, 2));
+      return 0;
+    }
+
+    if (command === "publish" && workdir) {
+      const outcome = await publishBehaviorWorkspace({
+        workdir,
+        slug: String(values.slug ?? ""),
+        title: values.title as string | undefined,
+        serverUrl: (values["server-url"] as string | undefined) ?? undefined,
+      });
+      io.stdout(language === "en"
+        ? `${outcome.replayed ? "Replayed (already published)" : "Published"}: spec version ${outcome.specVersionId}${outcome.releaseId ? `, release ${outcome.releaseId}` : ""} → receipt ${outcome.receiptPath}`
+        : `${outcome.replayed ? "重传（这份提案已发布过）" : "发布成功"}：规格版本 ${outcome.specVersionId}${outcome.releaseId ? `、发布 ${outcome.releaseId}` : ""} → 回执 ${outcome.receiptPath}`);
       return 0;
     }
 

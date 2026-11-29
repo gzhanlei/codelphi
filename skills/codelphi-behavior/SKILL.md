@@ -55,6 +55,14 @@ node "<skill-directory>/scripts/snapshot.cjs" behavior reconcile --workdir <new-
 
 `--from` is the previous run directory whose `candidates.json` is the before side. `--digest` drafts the release summary card with the model; the card is marked "AI 起草 · 待发布负责人核准" until the release owner approves. The deliverable is `<new-run-directory>/reconciliation/reading/index.html`: release digest, per-entry before→now scenario pairs and disposal guidance (who should handle what), the scenario catalog with per-feature change badges, and an explicit verification-status statement (recorded ≠ verified). Return only its clickable path. Suspected disappearances are never reported as deletions; governance decisions are carried into the next reconciliation.
 
+## 5. Publish the incremental proposal to CoDelphi
+
+```bash
+node "<skill-directory>/scripts/snapshot.cjs" behavior publish --workdir <run-directory> --slug <product-slug> --title <release-title>
+```
+
+Builds a contract 2.0.0 **incremental** proposal: `window.affectedFeatureKeys` empty (pure-addition module — the server carries the whole previous spec and merges the new features in), privacy-scanned against the module sources, sealed, and uploaded to the CoDelphi server. Requires: the canon finalized (`canonical.json` with a reviewer), the product bound to this repository, and a server deployment that accepts incremental mode (v1.2.0+). The receipt lands in `upload-receipt.json`. Suspected disappearances and identity-carrying features must be reviewed before uploading — the server preserves uncertain disappearances rather than deleting, but the report should not lean on that.
+
 ## 5. Standalone AI configuration
 
 Standalone uses `AI_BASE_URL`, `AI_API_KEY`, and `AI_MODEL`; never print those credentials. `AI_TIMEOUT_MS` controls the request timeout; `AI_MAX_TOKENS` the output budget per request (default 16000; raise it when the provider returns `finish_reason=length`). For `https://api.deepseek.com` the client sends `thinking: {type: "disabled"}` — thinking models are not acceptable for this pipeline (measured 3-4x cost with deterministic truncation); `AI_THINKING=on` overrides. For other providers nothing is sent unless `AI_THINKING` says so. `CODELPHI_PRICING_JSON` overrides the built-in price table (verify against the provider's official pricing page); `CODELPHI_BUDGET_CNY` sets the default spend cap.
