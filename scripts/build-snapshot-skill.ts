@@ -27,7 +27,7 @@ export async function buildBehaviorSkill() {
   return behaviorOutput;
 }
 
-async function bundleEngine(outfile: resolve extends never ? never : string) {
+async function bundleEngine(outfile: string) {
   await build({
     entryPoints: [resolve(root, "scripts/snapshot.ts")],
     outfile,
