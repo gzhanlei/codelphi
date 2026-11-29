@@ -76,6 +76,22 @@ describe("POST /api/products/[slug]/analysis-proposals", () => {
     expect(publishProposal).not.toHaveBeenCalled();
   });
 
+  it("accepts an incremental proposal and forwards it unchanged to publishProposal", async () => {
+    execute.mockReset();
+    verifyApiKey.mockResolvedValue(writer);
+    loadPublishTarget.mockResolvedValue(target);
+    publishProposal.mockResolvedValue(receipt);
+    const payload = body();
+    payload.mode = "incremental";
+    payload.base = { specVersionId: 334, sha: "b".repeat(40) };
+    payload.window = { files: [{ path: "lib/feature.ts", previousPath: null, status: "added", behavioral: true, hunks: [{ oldStart: 0, oldCount: 0, newStart: 1, newCount: 10 }] }], analyzedPaths: ["lib/feature.ts"], skipped: [], affectedFeatureKeys: ["登录"] };
+    const response = await post(request(sealProposal(payload)));
+    expect(response.status).toBe(200);
+    const forwarded = publishProposal.mock.calls[0][1];
+    expect(forwarded.mode).toBe("incremental");
+    expect(forwarded.window.affectedFeatureKeys).toEqual(["登录"]);
+  });
+
   it("publishes a sealed proposal for the key's organization and returns the receipt", async () => {
     const response = await post(request(sealProposal(body())));
     expect(response.status).toBe(200);

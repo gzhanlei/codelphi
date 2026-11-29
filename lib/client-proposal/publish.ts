@@ -32,6 +32,9 @@ export type ProposalRejectionCode =
   | "product_not_found"
   | "artifact_contains_source"
   | "analysis_mode_is_server"
+  | "incremental_requires_window"
+  | "incremental_requires_base"
+  | "invalid_carry_claim"
   | "incremental_not_supported"
   | "repository_not_bound"
   | "repository_mismatch"
@@ -256,7 +259,7 @@ async function publishInTransaction(connection: PoolConnection, proposal: Propos
   const draftAbsorbed = proposal.base === null ? await convertImportDraft(connection, target.productId) : undefined;
   let saved: Awaited<ReturnType<typeof saveResultInTransaction>>;
   try {
-    saved = await saveResultInTransaction(connection, run, proposal.proposal, change, null, coverage);
+    saved = await saveResultInTransaction(connection, run, proposal.proposal, change, affectedKeysOf(proposal), coverage);
   } catch (error) {
     // 坍缩护栏拒绝：对客户端是「这份提案没被接受」，不是服务端故障。
     if (isCollapseRejection(error)) throw new ProposalRejection("proposal_rejected", (error as Error).message);
@@ -269,7 +272,7 @@ async function publishInTransaction(connection: PoolConnection, proposal: Propos
     reanalyzed: proposal.proposal.features.length,
     // 合并后留在版本里、提案本身没有的功能，是现有合并逻辑从上一版沿用下来的。
     deterministicallyCarried: saved.features.filter((feature) => !proposalKeys.has(specFeatureKey(feature.name))).length,
-    clientDeclaredUnaffected: 0,
+    clientDeclaredUnaffected: proposal.carryClaims.length,
   };
   const provenance = provenanceOf(proposal, { receivedAt: now().toISOString(), specVersionId: saved.specVersionId, counts: verification });
   await connection.execute("UPDATE spec_versions SET provenance_json = ? WHERE id = ?", [JSON.stringify(provenance), saved.specVersionId]);
@@ -373,8 +376,32 @@ async function notify(published: Published): Promise<void> {
  * 发布一份提案。调用方已经用 parseProposal 校验过内容，也做过了服务端的隐私复查。
  * 回执里 replayed 为 true 时没有产生新版本。
  */
+/** 增量提案的结构校验（M9 增量模式对客户端提案的接线）：窗口与基线必填，carry 声明只认锚点未动。
+ *  affectedFeatureKeys 允许为空（纯新增模块：carried=上一版全部，generated 全是新增）。 */
+export function validateIncrementalProposal(proposal: Proposal): void {
+  if (proposal.mode !== "incremental") return;
+  if (!proposal.window || proposal.window.files.length === 0) {
+    throw new ProposalRejection("incremental_requires_window", "incremental proposals need the change window (files with behavioral flags and hunks)", null, 400);
+  }
+  if (proposal.base === null) {
+    throw new ProposalRejection("incremental_requires_base", "incremental proposals need the ledger base (specVersionId + sha of the version they diff against)", null, 400);
+  }
+  for (const claim of proposal.carryClaims) {
+    if (claim.reason !== "anchors_untouched") {
+      throw new ProposalRejection("invalid_carry_claim", `carry claim reason must be anchors_untouched, got ${claim.reason}`, { reason: claim.reason }, 400);
+    }
+  }
+}
+
+/** 增量模式的受影响键：proposal.affectedFeatureKeys（名称级）→ specFeatureKey 集合。空集 = 纯新增（carried=上一版全部）。 */
+export function affectedKeysOf(proposal: Proposal): ReadonlySet<string> | null {
+  if (proposal.mode !== "incremental") return null;
+  return new Set((proposal.window?.affectedFeatureKeys ?? []).map((key: string) => specFeatureKey(key)));
+}
+
 export async function publishProposal(pool: Pool, proposal: Proposal, target: PublishTarget, options: { now?: () => Date } = {}): Promise<PublishReceipt> {
-  if (proposal.mode !== "full") throw new ProposalRejection("incremental_not_supported", "incremental proposals are not accepted yet: publish a full analysis");
+  validateIncrementalProposal(proposal);
+  const affectedKeys = affectedKeysOf(proposal);
   const now = options.now ?? (() => new Date());
   const connection = await pool.getConnection();
   let published: Published | null = null;
