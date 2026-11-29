@@ -426,8 +426,19 @@ export async function insertSpecVersion(connection: PoolConnection, run: RunCont
   const identitySources = await loadIdentitySources(run.productId, baseVersionId, execute);
   const tombstones = widenTombstonesByIdentity(loadedTombstones, tombstoneNames(identitySources));
   // M9 增量模式：受影响集之外的 generated 条目原样沿用上一版（三分合并：carried 种子 < AI < manual）。
-  const affectedKeys = options.affectedKeys;
-  const carried = affectedKeys && previous
+  // 行为管线的增量提案：客户端只分析行为变更窗口并交空受影响集——服务端按「上一版功能的行为证据
+  // 与本次行为变更文件相交」推导受影响集（证据路径是账本自己的索引面，客户端不需要知道旧功能名）。
+  let affectedKeys = options.affectedKeys;
+  if (affectedKeys && affectedKeys.size === 0 && previous && options.behavioralChangePaths && options.behavioralChangePaths.size > 0) {
+    const derived = previous.features
+      .filter((feature) => feature.scenarios.some((scenario) => scenario.evidence.some((evidence) => options.behavioralChangePaths!.has(evidence.path))))
+      .map((feature) => specFeatureKey(feature.name));
+    if (derived.length > 0) {
+      console.error("[spec] incremental affected keys derived from the behavioral window", { count: derived.length });
+      affectedKeys = new Set(derived);
+    }
+  }
+  const carried = affectedKeys !== null && affectedKeys !== undefined && previous
     ? previous.features.filter((feature) => !affectedKeys.has(specFeatureKey(feature.name)))
     : [];
   // BM-4 身份门禁（benchmark bm1-incremental-blind-eval §3 F1，P0）：增量模式下 AI 输出
@@ -437,7 +448,7 @@ export async function insertSpecVersion(connection: PoolConnection, run: RunCont
   // 真实新行为仍可经 ② 通道以新键进入规格。
   let generated = result.features;
   let identityHijacksDropped = 0;
-  if (affectedKeys && carried.length > 0) {
+  if (affectedKeys !== null && affectedKeys !== undefined && carried.length > 0) {
     const carriedKeys = new Set(carried.map((feature) => specFeatureKey(feature.name)));
     const hijackedNames: string[] = [];
     generated = generated.filter((feature) => {
