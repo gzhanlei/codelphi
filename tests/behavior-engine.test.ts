@@ -193,12 +193,12 @@ describe("behavior-engine reading", () => {
 describe("behavior-engine consolidateDomains", () => {
   it("merges fragmented capabilities into top-level domains and remaps journeys", async () => {
     const { consolidateDomains } = await import("../lib/behavior-engine/consolidate.js");
-    const caps = [
-      { name: "登录页面", summary: "登录 UI", featureNames: ["登录页", "注册页"] },
-      { name: "密码校验", summary: "密码规则", featureNames: ["登录页"] },
-      { name: "计费下单", summary: "套餐购买", featureNames: ["支付页"] },
-      { name: "支付回调", summary: "回调处理", featureNames: ["支付页", "回调端点"] },
-    ];
+    // 碎片化输入：15 个能力（>14 触发归并；≤14 直通）
+    const caps = Array.from({ length: 15 }, (_, i) => ({
+      name: `碎片能力${i + 1}`,
+      summary: `能力 ${i + 1} 的描述`,
+      featureNames: [i % 2 === 0 ? "登录页" : "支付页"],
+    }));
     const journeys = [
       { name: "登录旅程", steps: [{ featureName: "登录页", reference: "HP-1" }] },
       { name: "支付旅程", steps: [{ featureName: "支付页", reference: "HP-1" }] },
@@ -206,16 +206,17 @@ describe("behavior-engine consolidateDomains", () => {
     const client = {
       async complete() {
         return JSON.stringify({ domains: [
-          { name: "认证与安全", summary: "身份认证", members: ["登录页面", "密码校验"] },
-          { name: "计费与支付", summary: "支付能力", members: ["计费下单", "支付回调"] },
+          { name: "认证与安全", summary: "身份认证", members: ["碎片能力1", "碎片能力3", "碎片能力5"] },
+          { name: "计费与支付", summary: "支付能力", members: ["碎片能力2", "碎片能力4"] },
+          { name: "其他能力", summary: "其余", members: ["碎片能力6", "碎片能力7", "碎片能力8", "碎片能力9", "碎片能力10", "碎片能力11", "碎片能力12", "碎片能力13", "碎片能力14", "碎片能力15"] },
         ] });
       },
     };
     const result = await consolidateDomains(client as never, caps, journeys);
-    expect(result.capabilities).toHaveLength(2);
+    expect(result.capabilities).toHaveLength(3);
     // featureNames 求并集保持全覆盖
     const auth = result.capabilities.find((d) => d.name === "认证与安全")!;
-    expect(auth.featureNames.sort()).toEqual(["登录页", "注册页"]);
+    expect(auth.featureNames).toEqual(["登录页"]);
     // journeys 的 capabilityNames 按步骤功能名归属重算
     expect(result.journeys[0].capabilityNames).toEqual(["认证与安全"]);
     expect(result.journeys[1].capabilityNames).toEqual(["计费与支付"]);
