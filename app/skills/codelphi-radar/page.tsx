@@ -40,7 +40,10 @@ export default async function RadarInstallPage() {
         <h2>{t("三步命令（宿主原生）", "The three commands (host-native)")}</h2>
         <pre><code>{`node codelphi-radar/scripts/snapshot.cjs prepare /path/to/repo --workdir .radar-work --language zh-CN
 CODELPHI_SKILL_HOST=claude-code node codelphi-radar/scripts/snapshot.cjs complete --workdir .radar-work --concurrency 4
-node codelphi-radar/scripts/snapshot.cjs finalize --workdir .radar-work
+node codelphi-radar/scripts/snapshot.cjs finalize --workdir .radar-work`}</code></pre>
+        <p>{t("complete 按序探测完成通道：standalone AI 配置 → 宿主注入的显式桥 → 当前宿主自己的 headless CLI（用 CODELPHI_SKILL_HOST 标明宿主身份：claude-code、codex、gemini、cursor、kimi、qwen、opencode、antigravity；绝不跨厂商探测）。全部不可用时输出原因并回退为宿主逐个执行工作单。", "complete probes backends in order: standalone AI config → host-injected bridge → the current host's own headless CLI (declare the host via CODELPHI_SKILL_HOST: claude-code, codex, gemini, cursor, kimi, qwen, opencode, antigravity; never probed across vendors). When nothing is available it prints the reasons and falls back to per-order agent execution.")}</p>
+        <p>{t("公开 GitHub 仓库直接把目标换成 https://github.com/owner/repo。可用 --ref 指定版本，用重复的 --scope 限定 monorepo 范围，用 --language en 生成英文报告。维护者可在主仓库运行 npm run radar:package 自行构建分发包。", "For a public GitHub repository, replace the target with https://github.com/owner/repo. Use --ref to select a revision, repeat --scope to limit a monorepo, and use --language en for an English report. Maintainers can build the bundle themselves with npm run radar:package in the main repository.")}</p>
+      </section>
 
       <section className="overview-panel">
         <h2>{t("把分析发布到 CoDelphi（客户端分析）", "Publish an analysis to CoDelphi (client-side analysis)")}</h2>
