@@ -98,6 +98,11 @@ export const PRODUCT_JOURNEYS = {
   importedNote: { "zh-CN": "来自导入的 Radar 快照，未经服务端独立分析。", en: "Imported from a Radar snapshot; not independently analyzed by the server." },
   pendingNote: { "zh-CN": "规格在上次生成后有过变化，使用场景等待刷新。", en: "The spec changed after these use cases were generated; they are waiting to be refreshed." },
   headlineGroup: { "zh-CN": "全局典型场景", en: "Typical across the product" },
+  domainsHeading: { "zh-CN": "按能力域浏览全部场景", en: "Browse all use cases by capability domain" },
+  domainsNote: {
+    "zh-CN": "上面的全局典型场景是跨能力域的精选路径；下面按能力域列出全部使用场景——每个能力域对应产品的一组功能主题，展开可看完整步骤与源码证据。",
+    en: "The typical journeys above are curated cross-domain paths. Below, the full use-case catalog is organized by capability domain — each domain covers one functional theme; expand for full steps with source evidence.",
+  },
   ungroupedGroup: { "zh-CN": "其他使用场景", en: "More use cases" },
   groupCount: { "zh-CN": "{count} 条", en: "{count}" },
   startingPoint: { "zh-CN": "起点", en: "Starting point" },

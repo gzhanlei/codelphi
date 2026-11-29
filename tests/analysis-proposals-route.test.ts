@@ -184,11 +184,8 @@ describe("POST /api/products/[slug]/analysis-proposals", () => {
     const last = await post(request(sealed.slice(100), { "x-import-id": "upload-1", "x-import-chunk-index": "1", "x-import-chunk-total": "2" }));
     expect(last.status).toBe(200);
     expect(await last.json()).toEqual(receipt);
-    expect(consumeRateLimit).toHaveBeenCalledTimes(1);
-    expect(consumeRateLimit).toHaveBeenCalledWith(expect.objectContaining({ identity: "analysis-proposals:7", limit: 10, windowSeconds: 3600 }));
-    consumeRateLimit.mockResolvedValue({ allowed: false, retryAfterSeconds: 3600 });
-    const limited = await post(request(sealed));
-    expect(limited.status).toBe(429);
+    // 上传配额已移除（2026-11-29）：snapshot_write key 鉴权即准入，配额只会挡住治理批处理。
+    expect(consumeRateLimit).not.toHaveBeenCalled();
   });
 
   it("rejects malformed chunk headers", async () => {

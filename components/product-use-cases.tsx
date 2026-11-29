@@ -124,9 +124,17 @@ export function ProductUseCases({ presentation, hasFeatures, canEdit, locale = "
           </nav>
         ) : null}
       </section>
-      {liveGroups.map((group) => (
+      {liveGroups.map((group, groupIndex) => (
+        <Fragment key={group.key}>
+        {/* 能力域目录的章节标题：说明它与上面「全局典型场景」的关系 */}
+        {group.kind === "capability" && liveGroups.findIndex((g) => g.kind === "capability") === groupIndex ? (
+          <section className="overview-panel use-cases-domains-intro">
+            <div className="overview-panel-heading"><h2>{pick(locale, PRODUCT_JOURNEYS.domainsHeading)}</h2></div>
+            <p>{pick(locale, PRODUCT_JOURNEYS.domainsNote)}</p>
+          </section>
+        ) : null}
         // 分组默认展开：总览深链（#capability-N）要直接落到可见的旅程上
-        <details className="overview-panel use-case-group" id={group.key} open key={group.key}>
+        <details className="overview-panel use-case-group" id={group.key} open>
           <summary className="use-case-group-heading">
             <h3>{groupTitle(group, locale)}</h3>
             {/* 没有完整卡片、只有链接引用的分组不显示「0 条」 */}
@@ -143,6 +151,7 @@ export function ProductUseCases({ presentation, hasFeatures, canEdit, locale = "
             </p>
           ) : null}
         </details>
+        </Fragment>
       ))}
       {staleJourneys.length > 0 ? (
         <details className="overview-panel use-case-group use-case-group-stale">
