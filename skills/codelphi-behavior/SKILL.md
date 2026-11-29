@@ -61,6 +61,8 @@ node "<skill-directory>/scripts/snapshot.cjs" behavior reconcile --workdir <new-
 node "<skill-directory>/scripts/snapshot.cjs" behavior publish --workdir <run-directory> --slug <product-slug> --title <release-title>
 ```
 
+Two upload modes exist. `behavior publish` sends the **incremental** proposal described below. A **re-baseline** (`mode: "rebaseline"`) replaces the product's whole generated spec with the proposal's feature set — it requires base = current spec version and a coverage receipt, and the server deliberately skips the fidelity carry for it. Use re-baseline only after a full-repo reconciliation plus AI review has decided the canonical vocabulary; incremental is the default for module updates.
+
 Builds a contract 2.0.0 **incremental** proposal: `window.affectedFeatureKeys` empty (pure-addition module — the server carries the whole previous spec and merges the new features in), privacy-scanned against the module sources, sealed, and uploaded to the CoDelphi server. Requires: the canon finalized (`canonical.json` with a reviewer), the product bound to this repository, and a server deployment that accepts incremental mode (v1.2.0+). The receipt lands in `upload-receipt.json`. Suspected disappearances and identity-carrying features must be reviewed before uploading — the server preserves uncertain disappearances rather than deleting, but the report should not lean on that.
 
 ## 5. Standalone AI configuration
