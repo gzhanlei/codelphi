@@ -189,3 +189,45 @@ describe("behavior-engine reading", () => {
     expect(html).toContain("已记录、未验证");
   });
 });
+
+describe("behavior-engine consolidateDomains", () => {
+  it("merges fragmented capabilities into top-level domains and remaps journeys", async () => {
+    const { consolidateDomains } = await import("../lib/behavior-engine/consolidate.js");
+    const caps = [
+      { name: "登录页面", summary: "登录 UI", featureNames: ["登录页", "注册页"] },
+      { name: "密码校验", summary: "密码规则", featureNames: ["登录页"] },
+      { name: "计费下单", summary: "套餐购买", featureNames: ["支付页"] },
+      { name: "支付回调", summary: "回调处理", featureNames: ["支付页", "回调端点"] },
+    ];
+    const journeys = [
+      { name: "登录旅程", steps: [{ featureName: "登录页", reference: "HP-1" }] },
+      { name: "支付旅程", steps: [{ featureName: "支付页", reference: "HP-1" }] },
+    ];
+    const client = {
+      async complete() {
+        return JSON.stringify({ domains: [
+          { name: "认证与安全", summary: "身份认证", members: ["登录页面", "密码校验"] },
+          { name: "计费与支付", summary: "支付能力", members: ["计费下单", "支付回调"] },
+        ] });
+      },
+    };
+    const result = await consolidateDomains(client as never, caps, journeys);
+    expect(result.capabilities).toHaveLength(2);
+    // featureNames 求并集保持全覆盖
+    const auth = result.capabilities.find((d) => d.name === "认证与安全")!;
+    expect(auth.featureNames.sort()).toEqual(["登录页", "注册页"]);
+    // journeys 的 capabilityNames 按步骤功能名归属重算
+    expect(result.journeys[0].capabilityNames).toEqual(["认证与安全"]);
+    expect(result.journeys[1].capabilityNames).toEqual(["计费与支付"]);
+  });
+
+  it("keeps capabilities unchanged when already at top-level granularity", async () => {
+    const { consolidateDomains } = await import("../lib/behavior-engine/consolidate.js");
+    const caps = [
+      { name: "认证", summary: "a", featureNames: ["x"] },
+      { name: "计费", summary: "b", featureNames: ["y"] },
+    ];
+    const result = await consolidateDomains({ async complete() { throw new Error("不应调用"); } } as never, caps, []);
+    expect(result.capabilities).toEqual(caps);
+  });
+});
