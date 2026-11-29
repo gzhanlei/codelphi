@@ -127,7 +127,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
     getProductDetails(slug, access.product.organizationId, { view: detailsView }),
   );
   if (!details) notFound();
-  const overview = buildProductOverview({ ...details, productBase }, locale);
+  const overview = buildProductOverview({ ...details, productBase, scenarioStats: (details as { scenarioStats?: never }).scenarioStats, evidencePathCount: (details as { evidencePathCount?: number }).evidencePathCount }, locale);
   const isOrganizationMember = access.via === "organization";
   const isOwner = isOrganizationMember && access.role === "owner";
 

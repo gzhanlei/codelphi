@@ -20,7 +20,7 @@ export interface BusinessDomainCard {
   href: string;
 }
 
-export function buildBusinessDomainCards(features: FeatureRow[], scenarios: ScenarioRow[], productBase: string): BusinessDomainCard[] {
+export function buildBusinessDomainCards(features: FeatureRow[], scenarios: ScenarioRow[], productBase: string, countByFeature?: Record<number, number>): BusinessDomainCard[] {
   const byId = new Map(features.map((feature) => [feature.id, feature]));
   const childrenByParent = new Map<number, FeatureRow[]>();
   for (const feature of features) {
@@ -30,9 +30,14 @@ export function buildBusinessDomainCards(features: FeatureRow[], scenarios: Scen
       childrenByParent.set(feature.parentId, siblings);
     }
   }
+  // 计数优先来自调用方的轻量聚合（overview 裁剪口径：场景行不全时计数仍准确）。
   const scenarioCountByFeature = new Map<number, number>();
-  for (const scenario of scenarios) {
-    scenarioCountByFeature.set(scenario.featureId, (scenarioCountByFeature.get(scenario.featureId) ?? 0) + 1);
+  if (countByFeature) {
+    for (const [id, n] of Object.entries(countByFeature)) scenarioCountByFeature.set(Number(id), n);
+  } else {
+    for (const scenario of scenarios) {
+      scenarioCountByFeature.set(scenario.featureId, (scenarioCountByFeature.get(scenario.featureId) ?? 0) + 1);
+    }
   }
   const cards: BusinessDomainCard[] = [];
   for (const [parentId, children] of childrenByParent) {

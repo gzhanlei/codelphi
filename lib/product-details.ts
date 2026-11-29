@@ -210,8 +210,72 @@ export async function getProductDetails(slug: string, organizationId?: number, o
   const releaseTotal = Number((countRows[0] as Array<{ total: number }>)[0]?.total ?? 0);
   const loadReleaseOnlyData = view === undefined || view === "changes";
   const regressionReleaseIds = view === undefined ? undefined : releases.map((release) => release.id);
+  // overview 形态的裁剪口径：能力卡、业务域卡与统计只需要场景计数和 journeys 引用的少量完整场景，
+  // 不需要全量场景的读取与逐条证据装饰（spec 视图才渲染场景明细）。 journeys 引用从理解层行提取。
+  const lightScenarios = view === "overview";
+  let scenarioCountByFeature: Record<number, number> = {};
+  let scenarioTotal = 0;
+  let scenarioManual = 0;
+  let scenarioEvidencePaths: number | undefined = undefined;
   const [scenarios, changes, reviewedChanges, behaviorChanges, regressionTasks, foldedChanges] = await Promise.all([
-    loadScenarios(features),
+    lightScenarios ? (async () => {
+      const featureIds = features.map((feature) => feature.id);
+      if (featureIds.length === 0) return [] as ScenarioRow[];
+      const placeholders = featureIds.map(() => "?").join(",");
+      const [countRows] = await db.execute(
+        `SELECT feature_id AS featureId, COUNT(*) AS n, SUM(source = 'manual') AS manual FROM scenarios WHERE active = 1 AND feature_id IN (${placeholders}) GROUP BY feature_id`,
+        featureIds,
+      );
+      for (const row of countRows as Array<{ featureId: number; n: number; manual: number }>) {
+        scenarioCountByFeature[Number(row.featureId)] = Number(row.n);
+        scenarioTotal += Number(row.n);
+        scenarioManual += Number(row.manual);
+      }
+      // journeys 步骤引用的场景完整行（理解层视图解析步骤文字与证据）
+      // 与理解层加载同一 best-effort 口径：表尚未创建或读取失败按「无 journeys」处理。
+      let journeys: Array<{ steps?: Array<{ featureName?: unknown; reference?: unknown }> }> | null = null;
+      try {
+        const presentationRows = (await db.execute(
+          "SELECT journeys_json FROM product_presentations WHERE product_id = ? ORDER BY id DESC LIMIT 1",
+          [product.id],
+        ))[0] as Array<{ journeys_json: unknown }>;
+        journeys = parseJsonValue(presentationRows?.[0]?.journeys_json) as Array<{ steps?: Array<{ featureName?: unknown; reference?: unknown }> }> | null;
+      } catch {
+        journeys = null;
+      }
+      const featureIdByName = new Map(features.map((feature) => [feature.name.trim().toLowerCase(), feature.id] as const));
+      const wanted: Array<{ featureId: number; reference: string }> = [];
+      const seenPairs = new Set<string>();
+      for (const journey of Array.isArray(journeys) ? journeys : []) {
+        for (const step of journey.steps ?? []) {
+          if (typeof step.featureName !== "string" || typeof step.reference !== "string") continue;
+          const featureId = featureIdByName.get(step.featureName.trim().toLowerCase());
+          if (featureId === undefined) continue;
+          const pairKey = `${featureId}:${step.reference}`;
+          if (seenPairs.has(pairKey)) continue;
+          seenPairs.add(pairKey);
+          wanted.push({ featureId, reference: step.reference });
+        }
+      }
+      if (wanted.length === 0) return [] as ScenarioRow[];
+      const pairs = wanted.map(() => "(feature_id = ? AND reference = ?)").join(" OR ");
+      const params = wanted.flatMap((w) => [w.featureId, w.reference]);
+      const [refRows] = await db.execute(
+        `SELECT id, feature_id AS featureId, reference, context, action, outcome, category, step_order AS step, source, evidence, stale_since AS staleSince, stale_change_id AS staleChangeId, verified_at AS verifiedAt, verified_by AS verifiedBy, last_edited_by AS lastEditedBy, last_edited_at AS lastEditedAt FROM scenarios WHERE active = 1 AND (${pairs})`,
+        params,
+      );
+      // 证据去重路径数（overview 只展示这个数字）：只读 evidence 列，不构建完整行
+      const [evRows] = await db.execute(
+        `SELECT evidence FROM scenarios WHERE active = 1 AND feature_id IN (${placeholders})`,
+        featureIds,
+      );
+      const evidencePathSet = new Set<string>();
+      for (const row of evRows as Array<{ evidence: unknown }>) {
+        for (const item of evidenceItems(row.evidence)) if (item.path) evidencePathSet.add(item.path);
+      }
+      scenarioEvidencePaths = evidencePathSet.size;
+      return refRows as ScenarioRow[];
+    })() : loadScenarios(features),
     view === "spec" ? Promise.resolve([]) : loadChanges(releases),
     loadReleaseOnlyData ? loadReviewedChanges(releases) : Promise.resolve([]),
     loadBehaviorChanges(releases),
@@ -297,6 +361,8 @@ export async function getProductDetails(slug: string, organizationId?: number, o
     foldedChanges: foldedChanges.map((change) => ({ ...change, before: decorateSubject(change.before, source), after: decorateSubject(change.after, source) })),
     coverage,
     completeness,
+    scenarioStats: lightScenarios ? { total: scenarioTotal, manual: scenarioManual, countByFeature: scenarioCountByFeature } : undefined,
+    evidencePathCount: scenarioEvidencePaths,
     driftCount: features.filter((feature) => feature.staleSince).length + scenarios.filter((scenario) => scenario.staleSince).length,
   };
 }

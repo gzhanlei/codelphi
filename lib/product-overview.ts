@@ -15,6 +15,10 @@ interface ProductOverviewInput {
   productBase: string;
   features: FeatureRow[];
   scenarios: ScenarioRow[];
+  /** 场景统计（overview 视图的轻量口径）：调用方按视图裁剪场景行后，计数从这里取而不是从行数组派生。 */
+  scenarioStats?: { total: number; manual: number; countByFeature: Record<number, number> };
+  /** 全部场景证据的去重路径数（overview 只展示这个数字，不需要路径明细）。 */
+  evidencePathCount?: number;
   releases: ReleaseRow[];
   behaviorChanges: BehaviorChangeRow[];
   /** 发布变更说明（含 userImpact，取自 changes 表；只消费已落库文本，不在展示层生成事实）。 */
@@ -218,7 +222,8 @@ export function buildProductOverview(input: ProductOverviewInput, locale: "zh-CN
   const latestRelease = input.releases[0];
   const specVersionId = latestRelease ? latestRelease.specVersionId : null;
   const revision = latestRelease?.sha;
-  const evidencePaths = new Set(input.scenarios.flatMap((scenario) => evidenceItems(scenario.evidence).map((item) => item.path)));
+  // overview 裁剪口径：调用方给了统计就不做全量场景的证据解析（那个数字只用于展示计数）。
+  const evidencePathCount = input.evidencePathCount ?? new Set(input.scenarios.flatMap((scenario) => evidenceItems(scenario.evidence).map((item) => item.path))).size;
   const latestChanges = latestRelease ? input.behaviorChanges.filter((change) => change.releaseId === latestRelease.id) : [];
   const changeStats = {
     added: latestChanges.filter((change) => change.kind === "added").length,
@@ -268,14 +273,14 @@ export function buildProductOverview(input: ProductOverviewInput, locale: "zh-CN
   const userImpact = buildUserImpact(input, latestRelease, latestChanges, changeStats, locale);
   // 业务分组（Task 2）：有人工确认的「父节点 + 子级」树时，首页能力卡聚合为业务域卡片；
   // 没有分组的产品依次回退 AI 归纳分组、平铺卡片。组织用父节点不进入问答建议——检索身份始终是原始功能。
-  const businessDomains: OverviewCapabilityCard[] = buildBusinessDomainCards(input.features, input.scenarios, input.productBase).map((card) => ({ ...card, origin: "domains" }));
+  const businessDomains: OverviewCapabilityCard[] = buildBusinessDomainCards(input.features, input.scenarios, input.productBase, input.scenarioStats ? input.scenarioStats.countByFeature : undefined).map((card) => ({ ...card, origin: "domains" }));
   const capabilityCard = (feature: FeatureRow): OverviewCapabilityCard => ({
     id: feature.id,
     canonicalName: feature.name,
     name: feature.displayName || feature.name,
     summary: feature.summary,
     source: feature.source,
-    scenarioCount: input.scenarios.filter((scenario) => scenario.featureId === feature.id).length,
+    scenarioCount: input.scenarioStats ? input.scenarioStats.countByFeature[feature.id] ?? 0 : input.scenarios.filter((scenario) => scenario.featureId === feature.id).length,
     href: `${input.productBase}${featureHref(feature.id)}`,
     origin: "flat",
   });
@@ -343,10 +348,10 @@ export function buildProductOverview(input: ProductOverviewInput, locale: "zh-CN
     timelineGroups,
     trust: {
       featureCount: input.features.length,
-      scenarioCount: input.scenarios.length,
+      scenarioCount: input.scenarioStats?.total ?? input.scenarios.length,
       manualFeatureCount: input.features.filter((feature) => feature.source === "manual").length,
-      manualScenarioCount: input.scenarios.filter((scenario) => scenario.source === "manual").length,
-      evidencePathCount: evidencePaths.size,
+      manualScenarioCount: input.scenarioStats?.manual ?? input.scenarios.filter((scenario) => scenario.source === "manual").length,
+      evidencePathCount,
       specVersionId,
     },
   };

@@ -14,7 +14,7 @@ vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn(async () => null) }));
 vi.mock("@/lib/product-access", () => ({ requireProductAccess: vi.fn(async () => null) }));
 vi.mock("@/lib/organizations", () => ({ currentOrganization: vi.fn(async () => ({ id: 1, slug: "default", name: "Default", role: "owner" })) }));
 vi.mock("@/lib/product-rename", () => ({ findProductByOldSlug: vi.fn(async () => null) }));
-vi.mock("@/lib/public-demo", () => ({ resolveLegacyPublicDemoProduct: vi.fn(async () => null) }));
+vi.mock("@/lib/public-demo", () => ({ resolveLegacyPublicDemoProduct: vi.fn(async () => null), readPublicDemoCache: (async (_key: string, loader: () => Promise<unknown>) => loader()) }));
 
 function access(orgSlug: string): ProductAccess {
   return {

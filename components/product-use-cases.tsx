@@ -133,7 +133,7 @@ export function ProductUseCases({ presentation, hasFeatures, canEdit, locale = "
             <p>{pick(locale, PRODUCT_JOURNEYS.domainsNote)}</p>
           </section>
         ) : null}
-        // 分组默认展开：总览深链（#capability-N）要直接落到可见的旅程上
+        {/* 分组默认展开：总览深链（#capability-N）要直接落到可见的旅程上 */}
         <details className="overview-panel use-case-group" id={group.key} open>
           <summary className="use-case-group-heading">
             <h3>{groupTitle(group, locale)}</h3>
