@@ -162,10 +162,12 @@ interface RawJourney {
 /** 引用索引：把（功能名, 场景编号）解析成规范引用；只有 happy 场景可作旅程步骤。 */
 function buildJourneyIndex(ledger: PresentationLedger) {
   const featureByKey = new Map(ledger.features.map((feature) => [normalize(feature.name), feature]));
+  // 按 id 的查找表：账本级调用时 scenarios 数以千计，线性 find 是 O(场景×功能) 的热点。
+  const featureById = new Map(ledger.features.map((feature) => [feature.id, feature]));
   const happy = new Map<string, PresentationScenarioRef>();
   const featureOf = new Map<string, number>();
   for (const scenario of ledger.scenarios) {
-    const feature = ledger.features.find((candidate) => candidate.id === scenario.featureId);
+    const feature = featureById.get(scenario.featureId);
     if (!feature) continue;
     const key = normalize(`${feature.name}\u0000${scenario.reference}`);
     featureOf.set(key, feature.id);
