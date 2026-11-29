@@ -133,7 +133,7 @@ export async function publishBehaviorWorkspace(input: {
     },
     flows: [],
     presentation: null,
-    client: { version: "behavior-0.1.0", pipelineVersion: "behavior-pipeline-1", promptVersion: "behavior-2026-11-29.1", model: "user-configured", impactRulesVersion: "", analyzedAt: new Date().toISOString() },
+    client: { version: "behavior-0.1.0", pipelineVersion: "behavior-pipeline-1", promptVersion: "behavior-2026-11-29.1", model: "user-configured", impactRulesVersion: "behavior-v1", analyzedAt: new Date().toISOString() },
   };
 
   // 隐私扫描：源码索引 = 本工作区工单里的模块源码；命中就剔除，必需字段命中就停下。
