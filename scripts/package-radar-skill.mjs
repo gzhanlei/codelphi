@@ -8,7 +8,9 @@ const exec = promisify(execFile);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 await exec("npm", ["run", "radar:skill"], { cwd: root });
-const archive = resolve(root, "dist/codelphi-radar.zip");
-await rm(archive, { force: true });
-await exec("zip", ["-qr", "codelphi-radar.zip", "codelphi-radar"], { cwd: resolve(root, "dist") });
-console.log(archive);
+for (const name of ["codelphi-radar", "codelphi-behavior"]) {
+  const archive = resolve(root, `dist/${name}.zip`);
+  await rm(archive, { force: true });
+  await exec("zip", ["-qr", `${name}.zip`, name], { cwd: resolve(root, "dist") });
+  console.log(archive);
+}

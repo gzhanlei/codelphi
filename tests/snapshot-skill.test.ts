@@ -113,6 +113,7 @@ describe("distributable codelphi radar skill", () => {
     // 宿主可注入 CODELPHI_HOST_AI_* 桥让 complete 子命令直调当前模型，无桥时回退 agent 执行。
     expect(skill).toContain("complete");
     expect(skill).toContain("CODELPHI_HOST_AI_COMMAND");
+    expect(skill).not.toContain("behavior reconcile"); // radar 不做增量对账：那是 codelphi-behavior skill 的职责
     expect(skill).not.toContain("DATABASE_URL");
     const result = await exec(process.execPath, [join(root, "skill", "scripts", "snapshot.cjs"), "--help"], { cwd: root, env: cleanEnv() });
     expect(result.stdout).toContain("--language");
