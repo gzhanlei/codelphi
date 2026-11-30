@@ -146,6 +146,11 @@ function foldedDiffOptions(behavioral: Set<string> | undefined, before: VersionI
 // 上限 400 个发布（FIFO）。changes 页的重复访问不再重读 20 个版本快照与逐发布 diff。
 const foldedByRelease = new Map<number, FoldedBehaviorChangeRow[]>();
 
+/** 测试隔离用：清空折叠差异缓存（生产数据 append-only，同 release 恒同内容，不需要失效）。 */
+export function __clearFoldedCacheForTests(): void {
+  foldedByRelease.clear();
+}
+
 async function loadFoldedChanges(releases: ReleaseRow[]): Promise<FoldedBehaviorChangeRow[]> {
   const foldStarted = PAGE_TIMING ? Date.now() : 0;
   const versionIds = [...new Set(releases.map((release) => release.specVersionId).filter((id): id is number => id !== null))];

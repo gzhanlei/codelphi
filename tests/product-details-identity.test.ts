@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { loadReleasePage } from "../lib/product-details";
+import { loadReleasePage, __clearFoldedCacheForTests } from "../lib/product-details";
 
 const { execute, diffSpy } = vi.hoisted(() => ({ execute: vi.fn(), diffSpy: vi.fn() }));
 vi.mock("../lib/db", () => ({ getDb: () => ({ execute }), defaultExecute: execute }));
@@ -39,6 +39,7 @@ function answer(withIdentities: boolean) {
 
 describe("release page recompute with identities", () => {
   beforeEach(() => {
+  __clearFoldedCacheForTests();
     diffSpy.mockClear();
   });
 

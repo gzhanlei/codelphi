@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getProductDetails, loadReleasePage } from "../lib/product-details";
+import { getProductDetails, loadReleasePage, __clearFoldedCacheForTests } from "../lib/product-details";
 
 const { execute } = vi.hoisted(() => ({ execute: vi.fn() }));
 vi.mock("../lib/db", () => ({ getDb: () => ({ execute }), defaultExecute: execute }));
@@ -10,6 +10,7 @@ const product = { id: 4, slug: "radar", name: "Radar", description: "Product kno
 
 describe("product details", () => {
   beforeEach(() => {
+  __clearFoldedCacheForTests();
     execute.mockReset();
     loadFeatureFlowGraphs.mockReset().mockResolvedValue(new Map());
     loadFeatureFlowErrors.mockReset().mockResolvedValue(new Map());
