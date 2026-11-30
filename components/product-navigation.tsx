@@ -4,6 +4,7 @@ import { PRODUCT_TABS, RUN_STATUS } from "@/lib/ui-strings/product";
 import { AnalysisStatusRefresh } from "./analysis-status-refresh";
 import { ProductChanges } from "./product-changes";
 import { ProductMapView } from "./product-map-view";
+import { buildProductMap } from "@/lib/product-map";
 import { ProductOverview } from "./product-overview";
 import { ProductUseCases } from "./product-use-cases";
 import { ReleaseNotesView } from "./release-notes-view";
@@ -100,7 +101,11 @@ export function ProductView(props: ProductViewProps) {
   if (props.view === "overview") return <ProductOverview data={props.overview} canEdit={props.canEdit} locale={props.locale} />;
   // 使用场景视图：理解层投影由 buildProductOverview 一并算好（总览精简卡与这里共用一次解析）。
   if (props.view === "journeys") return <ProductUseCases presentation={props.overview.presentation} hasFeatures={props.features.length > 0} canEdit={Boolean(props.canEdit)} locale={props.locale} />;
-  if (props.view === "map") return <ProductMapView features={props.features} scenarios={props.scenarios} />;
+  if (props.view === "map") {
+    // 布局在服务端构建（buildProductMap 有指纹缓存，43ms/冷构建），SVG 渲染移至客户端
+    const map = buildProductMap(props.features, props.scenarios);
+    return <ProductMapView map={{ width: map.width, height: map.height, nodes: map.nodes, edges: map.edges, stats: map.stats }} />;
+  }
   if (props.view === "notes") {
     return props.latestReleaseId ? <ReleaseNotesView slug={props.productSlug} releaseId={props.latestReleaseId} canEdit={Boolean(props.canEdit)} changelogHref={props.changelogHref} locale={props.locale} /> : <p className="overview-note">{pick(props.locale ?? "zh-CN", PRODUCT_TABS.noReleases)}</p>;
   }

@@ -1,7 +1,8 @@
+"use client";
+
 import { featureHref } from "@/lib/spec-editor-ui";
-import { buildProductMap, type ProductMapEdge, type ProductMapNode } from "@/lib/product-map";
+import { type ProductMapEdge, type ProductMapNode } from "@/lib/product-map";
 import { MapEdgesToggle } from "./product-map-edges-toggle";
-import type { FeatureRow, ScenarioRow } from "@/lib/types";
 
 /**
  * 产品行为地图视图（B3.2）：服务端组件，零客户端 JS——悬停提示与连接依据与 feature-flow
@@ -44,8 +45,9 @@ function MapEdgePath({ edge, nodes }: { edge: ProductMapEdge; nodes: ProductMapN
   );
 }
 
-export function ProductMapView({ features, scenarios }: { features: FeatureRow[]; scenarios: ScenarioRow[] }) {
-  const map = buildProductMap(features, scenarios);
+/** 客户端渲染：SVG 大树（632 节点 + 连线）的 React SSR 每请求 ~2.8s，布局数据在服务端
+ *  构建并缓存（buildProductMap 指纹缓存），这里只做浏览器端一次性 SVG 渲染。 */
+export function ProductMapView({ map }: { map: { width: number; height: number; nodes: ProductMapNode[]; edges: ProductMapEdge[]; stats: { featureCount: number; topLevelCount: number; childCount: number; scenarioCount: number; edgeCount: number; truncatedEdgeCount: number; visibleEdgeCount: number } } }) {
   const { stats } = map;
   if (stats.featureCount === 0) {
     return (
