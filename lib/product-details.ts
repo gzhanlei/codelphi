@@ -327,6 +327,7 @@ export async function getProductDetails(slug: string, organizationId?: number, o
       evidence: evidenceItems(scenario.evidence),
     })),
   }));
+  if (PAGE_TIMING) console.error(`[page-timing] finalSpecFeatures: ${Date.now() - fsStarted}ms（${features.length} 功能 / ${scenarios.length} 场景行）`);
   const loadFlows = view === undefined || view === "spec";
   const featureFlows = latestSpecVersionId === null || !loadFlows ? new Map() : await loadFeatureFlowGraphs(defaultExecute, latestSpecVersionId, finalSpecFeatures);
   const featureFlowErrors = latestSpecVersionId === null || !loadFlows ? new Map() : await loadFeatureFlowErrors(defaultExecute, latestSpecVersionId, finalSpecFeatures);
