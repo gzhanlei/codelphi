@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { defaultExecute, getDb, type Execute } from "./db";
 import { evidenceItems } from "./evidence";
 import { loadFeatureFlowErrors, loadFeatureFlowGraphs } from "./feature-flow-store";
@@ -174,7 +175,7 @@ function identityFingerprint(identities: VersionIdentities | undefined): string 
   const scenarios = [...identities.scenarios.entries()]
     .map(([feature, rows]) => [feature, [...rows.entries()].sort(([left], [right]) => left.localeCompare(right))] as const)
     .sort(([left], [right]) => left.localeCompare(right));
-  return JSON.stringify([features, scenarios]);
+  return createHash("sha256").update(JSON.stringify([features, scenarios])).digest("hex");
 }
 
 /** 测试隔离用：清空折叠差异缓存；生产按发布与身份输入键失效。 */

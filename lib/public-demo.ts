@@ -79,9 +79,13 @@ export function invalidateProductPageCache(organizationId: number, slug: string)
 }
 
 async function invalidateProductPageCacheByQuery(sql: string, id: number): Promise<void> {
-  const [rows] = await getDb().execute(sql, [id]);
-  const product = (rows as Array<{ organizationId: number; slug: string }>)[0];
-  if (product) invalidateProductPageCache(Number(product.organizationId), product.slug);
+  try {
+    const [rows] = await getDb().execute(sql, [id]);
+    const product = (rows as Array<{ organizationId: number; slug: string }>)[0];
+    if (product) invalidateProductPageCache(Number(product.organizationId), product.slug);
+  } catch (error) {
+    console.error("[product-page-cache] invalidation lookup failed", { id, message: error instanceof Error ? error.message : String(error) });
+  }
 }
 
 export function invalidateProductPageCacheById(productId: number): Promise<void> {
