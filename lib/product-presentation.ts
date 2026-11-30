@@ -210,8 +210,12 @@ export function presentationFingerprint(input: {
   return createHash("sha256").update([`lang=${input.language}`, ...lines].join("\n"), "utf8").digest("hex");
 }
 
+export function normalizeFeatureName(featureName: string) {
+  return featureName.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
 function normalizedKey(featureName: string, reference: string) {
-  return `${featureName.trim().toLowerCase().replace(/\s+/g, " ")}\u0000${reference.trim()}`;
+  return `${normalizeFeatureName(featureName)}\u0000${reference.trim()}`;
 }
 
 /** 旅程判重的相似度阈值：两条旅程的功能集合 Jaccard 达到它即视为同一个场景。 */

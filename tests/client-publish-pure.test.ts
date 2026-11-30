@@ -4,7 +4,7 @@ import { PLACEHOLDER_PATCH } from "../lib/client-proposal/adapt";
 import { providerOfHost, repositoryIdentityOf } from "../lib/client-publish/identity";
 import { decidePublish } from "../lib/client-publish/state";
 import { parseUnifiedDiff, windowOf } from "../lib/client-publish/window";
-import { prunePrivacyHits } from "../lib/client-publish/prune";
+import { prunePrivacyHits, prunePrivacyHitsUntilClean } from "../lib/client-publish/prune";
 
 describe("repositoryIdentityOf", () => {
   const local = { repositoryId: null, provider: "local", host: null, owner: null, name: "notes" };
@@ -251,6 +251,13 @@ describe("prunePrivacyHits", () => {
     const result = prunePrivacyHits(fields() as unknown as Record<string, unknown>, [hit("proposal.release.summary"), hit("proposal.product.description")]);
     expect(result.blocked.map((item) => item.path)).toEqual(["proposal.release.summary", "proposal.product.description"]);
     expect(result.fields).toEqual(fields());
+  });
+
+  it("fails closed when repeated pruning still leaves privacy hits", () => {
+    expect(prunePrivacyHitsUntilClean).toBeTypeOf("function");
+    const input = fields() as unknown as Record<string, unknown>;
+    const neverConverges = (current: Record<string, unknown>) => ({ fields: current, blocked: [], dropped: [] });
+    expect(() => prunePrivacyHitsUntilClean(input, {} as never, () => [hit("presentation.note")], neverConverges)).toThrow(/三轮后仍有源码命中/);
   });
 
   it("is a no-op without hits and returns the same content", () => {

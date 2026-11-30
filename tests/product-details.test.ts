@@ -254,6 +254,28 @@ describe("product detail view profiles", () => {
     expect(details?.evidencePathCount).toBe(1);
   });
 
+  it("uses the presentation's whitespace normalization when loading journey scenario rows", async () => {
+    const presentationRow = {
+      product_id: 4, spec_version_id: 3, language: "zh-CN", status: "generated", source: "generated", tagline: null,
+      capabilities_json: "[]", journeys_json: JSON.stringify([{ name: "登录", steps: [{ featureName: "Login Admin", reference: "happy" }] }]), coverage_json: null,
+      fingerprint: "f", pending: 0, refreshing: 0, model_name: null, passes: 2, last_error: null, generated_at: null,
+    };
+    const scenario = { id: 7, featureId: 5, reference: "happy", context: "c", action: "a", outcome: "o", category: "happy", source: "generated", evidence: [] };
+    execute.mockImplementation(async (sql: string = "") => {
+      if (sql.includes("FROM products")) return [[product]];
+      if (sql.includes("FROM repositories")) return [[{ provider: "github", owner: "gzhanlei", name: "codelphi", defaultBranch: "main" }]];
+      if (sql.includes("FROM analysis_runs")) return [[{ status: "succeeded", errorMessage: null }]];
+      if (sql.includes("FROM features")) return [[{ id: 5, name: "Login  Admin", summary: "OAuth", parentId: null, source: "generated" }]];
+      if (sql.includes("FROM releases")) return [[{ id: 6, title: "v1", summary: "Release", sha: "abc", url: "", committedAt: new Date("2026-11-01T00:00:00Z"), specVersionId: 3 }]];
+      if (sql.includes("FROM product_presentations")) return [[presentationRow]];
+      if (sql.includes("SELECT id, feature_id AS featureId")) return [[scenario]];
+      return [[]];
+    });
+
+    const details = await getProductDetails("radar", 7, { view: "overview" });
+    expect(details?.scenarios).toEqual([expect.objectContaining({ id: 7 })]);
+  });
+
   it("loads the presentation only for the overview profile and treats a missing table as not generated", async () => {
     const presentationRow = {
       product_id: 4, spec_version_id: 3, language: "zh-CN", status: "generated", source: "generated", tagline: null,

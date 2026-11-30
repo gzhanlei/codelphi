@@ -3,7 +3,7 @@
  * 落在账本必需的字段上（产品简介、发布信息）的命中没法剔除，只能拦住这次发布，让用户调整后重跑。
  * 命中的内容不会离开本机。
  */
-import type { PrivacyHit } from "../privacy-scan";
+import { scanValue, type createSourceIndex, type PrivacyHit } from "../privacy-scan";
 
 export interface PruneResult {
   /** 剔除之后的内容。没有命中时和传入的内容逐项相同。 */
@@ -75,4 +75,22 @@ export function prunePrivacyHits(fields: Record<string, unknown>, hits: readonly
   for (const [container, indexes] of removals) for (const index of [...indexes].sort((left, right) => right - left)) container.splice(index, 1);
   if (dropPresentation) fields.presentation = {};
   return result;
+}
+
+
+export function prunePrivacyHitsUntilClean(
+  fields: Record<string, unknown>,
+  index: ReturnType<typeof createSourceIndex>,
+  scan: (value: Record<string, unknown>, sourceIndex: ReturnType<typeof createSourceIndex>) => PrivacyHit[] = scanValue,
+  prune: (value: Record<string, unknown>, hits: readonly PrivacyHit[]) => PruneResult = prunePrivacyHits,
+): void {
+  for (let round = 0; round < 3; round += 1) {
+    const hits = scan(fields, index);
+    if (hits.length === 0) return;
+    const result = prune(fields, hits);
+    if (result.blocked.length > 0) {
+      throw new Error(`提案在必需字段里引用了源码（${result.blocked.map((item) => item.rule).join(", ")}）：修正后重跑。`);
+    }
+  }
+  throw new Error("隐私剔除三轮后仍有源码命中：停止上传，修正后重跑。");
 }

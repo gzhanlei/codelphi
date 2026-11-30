@@ -235,61 +235,6 @@ function layoutTree(tree: FeatureTreeItem[], scenarioCountByFeature: Map<number,
 // 上限 8 个产品条目（FIFO 淘汰），内存量级几百 KB。
 const productMapCache = new Map<string, ProductMap>();
 
-
-function clusterOrderLegacy(tree: FeatureTreeItem[], edges: ProductMapEdge[]): FeatureTreeItem[] {
-  if (tree.length <= 2) return tree;
-  const rootOf = new Map<number, number>();
-  for (const item of tree) {
-    rootOf.set(item.id, item.id);
-    for (const child of item.children) rootOf.set(child.id, item.id);
-  }
-  const pairWeight = new Map<string, number>();
-  for (const edge of edges) {
-    const a = rootOf.get(edge.sourceId);
-    const b = rootOf.get(edge.targetId);
-    if (a === undefined || b === undefined || a === b) continue;
-    const key = a < b ? `${a}-${b}` : `${b}-${a}`;
-    pairWeight.set(key, (pairWeight.get(key) ?? 0) + edge.weight);
-  }
-  if (pairWeight.size === 0) return tree;
-  let start: [number, number] | null = null;
-  let startWeight = -1;
-  for (const [key, weight] of pairWeight) {
-    if (weight > startWeight) {
-      const [a, b] = key.split("-").map(Number);
-      start = [a, b];
-      startWeight = weight;
-    }
-  }
-  const byId = new Map(tree.map((item) => [item.id, item]));
-  const chain = [start![0], start![1]];
-  const remaining = new Set(tree.map((item) => item.id));
-  remaining.delete(start![0]);
-  remaining.delete(start![1]);
-  const weightToChain = (id: number) => {
-    let sum = 0;
-    for (const member of chain) {
-      const key = id < member ? `${id}-${member}` : `${member}-${id}`;
-      sum += pairWeight.get(key) ?? 0;
-    }
-    return sum;
-  };
-  while (remaining.size > 0) {
-    let pick: number | null = null;
-    let pickWeight = -1;
-    for (const id of remaining) {
-      const weight = weightToChain(id);
-      if (weight > pickWeight || (weight === pickWeight && pick !== null && id < pick)) {
-        pick = id;
-        pickWeight = weight;
-      }
-    }
-    chain.push(pick!);
-    remaining.delete(pick!);
-  }
-  return chain.map((id) => byId.get(id)!);
-}
-
 export function buildProductMap(features: FeatureRow[], scenarios: ScenarioRow[]): ProductMap {
   const cacheKey = createProductMapKey(features, scenarios);
   const cached = productMapCache.get(cacheKey);

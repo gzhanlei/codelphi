@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { sealProposal } from "../client-proposal/contract.js";
 import { fetchContext, uploadProposal } from "../client-publish/server.js";
 import { parseUnifiedDiff, windowOf } from "../client-publish/window.js";
-import { prunePrivacyHits } from "../client-publish/prune.js";
-import { createSourceIndex, scanValue } from "../privacy-scan.js";
+import { prunePrivacyHitsUntilClean } from "../client-publish/prune.js";
+import { createSourceIndex } from "../privacy-scan.js";
 import { loadBehaviorConfig } from "./workspace.js";
 import type { SpecFeature } from "../spec-diff.js";
 
@@ -139,14 +139,7 @@ export async function publishBehaviorWorkspace(input: {
   // 隐私扫描：源码索引 = 本工作区工单里的模块源码；命中就剔除，必需字段命中就停下。
   const index = createSourceIndex(indexFiles);
   const fields = proposalInput as unknown as Record<string, unknown>;
-  for (let round = 0; round < 3; round += 1) {
-    const hits = scanValue(fields, index);
-    if (hits.length === 0) break;
-    const result = prunePrivacyHits(fields, hits);
-    if (result.blocked.length > 0) {
-      throw new Error(`提案在必需字段里引用了源码（${result.blocked.map((b) => b.rule).join(", ")}）：修正后重跑。`);
-    }
-  }
+  prunePrivacyHitsUntilClean(fields, index);
 
   const sealed = sealProposal(proposalInput as unknown as Record<string, unknown>);
   const upload = await uploadProposal(server, input.slug, JSON.stringify(sealed));

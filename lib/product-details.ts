@@ -3,7 +3,7 @@ import { evidenceItems } from "./evidence";
 import { loadFeatureFlowErrors, loadFeatureFlowGraphs } from "./feature-flow-store";
 import { evidenceUrl } from "./evidence-url";
 import { parseJsonValue } from "./json";
-import { loadProductPresentation, type ProductPresentationRow } from "./product-presentation";
+import { loadProductPresentation, normalizeFeatureName, type ProductPresentationRow } from "./product-presentation";
 import { RELEASE_PAGE_SIZE, type ReleasePagePayload } from "./release-client";
 import { loadRegressionTasks } from "./regression-tasks";
 import { annotateSuspectedRenames } from "./spec-rename";
@@ -164,11 +164,20 @@ function foldedDiffOptions(behavioral: Set<string> | undefined, before: VersionI
 }
 
 /** 逐发布重算被等价判定折叠的差异（落库行只有变化，折叠项不落库，现算是唯一完整口径）。 */
-// 折叠差异按发布缓存：输入（版本快照 + spec_changes append-only + 行为文件集）不可变，结果幂等。
+// 折叠差异按发布与身份输入缓存；身份回填会改变键并触发重算。
 // 上限 400 个发布（FIFO）。changes 页的重复访问不再重读 20 个版本快照与逐发布 diff。
-const foldedByRelease = new Map<number, FoldedBehaviorChangeRow[]>();
+const foldedByRelease = new Map<string, FoldedBehaviorChangeRow[]>();
 
-/** 测试隔离用：清空折叠差异缓存（生产数据 append-only，同 release 恒同内容，不需要失效）。 */
+function identityFingerprint(identities: VersionIdentities | undefined): string {
+  if (!identities) return "";
+  const features = [...identities.features.entries()].sort(([left], [right]) => left.localeCompare(right));
+  const scenarios = [...identities.scenarios.entries()]
+    .map(([feature, rows]) => [feature, [...rows.entries()].sort(([left], [right]) => left.localeCompare(right))] as const)
+    .sort(([left], [right]) => left.localeCompare(right));
+  return JSON.stringify([features, scenarios]);
+}
+
+/** 测试隔离用：清空折叠差异缓存；生产按发布与身份输入键失效。 */
 export function __clearFoldedCacheForTests(): void {
   foldedByRelease.clear();
 }
@@ -196,19 +205,22 @@ async function loadFoldedChanges(releases: ReleaseRow[]): Promise<FoldedBehavior
   let cachedItems = 0;
   for (const release of releases) {
     if (release.specVersionId === null) continue;
-    const hit = foldedByRelease.get(release.id);
+    const base = baseMap.get(release.specVersionId);
+    const baseIdentities = base === null || base === undefined ? undefined : identityMap.get(base);
+    const currentIdentities = identityMap.get(release.specVersionId);
+    const cacheKey = `${release.id}:${identityFingerprint(baseIdentities)}:${identityFingerprint(currentIdentities)}`;
+    const hit = foldedByRelease.get(cacheKey);
     if (hit) {
       cachedItems += hit.length;
       folded.push(...hit);
       continue;
     }
-    const base = baseMap.get(release.specVersionId);
     const behavioral = behavioralByRelease.get(release.id);
     const baseFeatures = base === null || base === undefined ? null : featureMap.get(base) ?? null;
     const outcome = diffSpecWithFolded(
       baseFeatures,
       featureMap.get(release.specVersionId) ?? [],
-      foldedDiffOptions(behavioral, base === null || base === undefined ? undefined : identityMap.get(base), identityMap.get(release.specVersionId)),
+      foldedDiffOptions(behavioral, baseIdentities, currentIdentities),
     );
     const items: FoldedBehaviorChangeRow[] = [];
     for (const item of outcome.folded) {
@@ -225,7 +237,7 @@ async function loadFoldedChanges(releases: ReleaseRow[]): Promise<FoldedBehavior
         reason: item.reason,
       });
     }
-    foldedByRelease.set(release.id, items);
+    foldedByRelease.set(cacheKey, items);
     cachedItems += items.length;
     folded.push(...items);
   }
@@ -320,13 +332,13 @@ export async function getProductDetails(slug: string, organizationId?: number, o
       } catch {
         journeys = null;
       }
-      const featureIdByName = new Map(features.map((feature) => [feature.name.trim().toLowerCase(), feature.id] as const));
+      const featureIdByName = new Map(features.map((feature) => [normalizeFeatureName(feature.name), feature.id] as const));
       const wanted: Array<{ featureId: number; reference: string }> = [];
       const seenPairs = new Set<string>();
       for (const journey of Array.isArray(journeys) ? journeys : []) {
         for (const step of journey.steps ?? []) {
           if (typeof step.featureName !== "string" || typeof step.reference !== "string") continue;
-          const featureId = featureIdByName.get(step.featureName.trim().toLowerCase());
+          const featureId = featureIdByName.get(normalizeFeatureName(step.featureName));
           if (featureId === undefined) continue;
           const pairKey = `${featureId}:${step.reference}`;
           if (seenPairs.has(pairKey)) continue;

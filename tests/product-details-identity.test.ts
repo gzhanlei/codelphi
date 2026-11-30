@@ -62,6 +62,16 @@ describe("release page recompute with identities", () => {
     expect(page?.foldedChanges).toEqual([expect.objectContaining({ entityType: "scenario", featureName: "新名字", scenarioReference: "HP-1", reason: "wording" })]);
   });
 
+  it("recomputes a cached release when its identity inputs change", async () => {
+    execute.mockImplementation(answer(true));
+    const before = await loadReleasePage("radar", 7, 0, 10);
+    expect(before?.foldedChanges).toHaveLength(1);
+
+    execute.mockImplementation(answer(false));
+    const after = await loadReleasePage("radar", 7, 0, 10);
+    expect(after?.foldedChanges).toEqual([]);
+  });
+
   it("falls back to name keys when the versions carry no identities, so the row is not folded", async () => {
     execute.mockImplementation(answer(false));
 
