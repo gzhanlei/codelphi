@@ -50,10 +50,10 @@ describe("product overview", () => {
     expect(overview.freshness).toBe("尚未生成规格");
     expect(overview.trust.specVersionId).toBeNull();
     expect(overview.changes).toEqual([]);
-    expect(overview.changeGroups).toEqual([]);
+    expect(overview).not.toHaveProperty("changeGroups");
   });
 
-  it("aggregates the latest release changes per feature, largest first", () => {
+  it("orders latest-release changes by kind and excludes older releases", () => {
     const overview = buildProductOverview({
       productBase: "/products/default/radar",
       product: { id: 1, slug: "radar", name: "Radar", description: "" },
@@ -68,10 +68,9 @@ describe("product overview", () => {
       ],
       latestRun: { status: "succeeded" },
     });
-    expect(overview.changeGroups).toEqual([
-      { featureName: "规格", added: 2, removed: 1, changed: 0, uncertain: 0 },
-      { featureName: "登录", added: 0, removed: 0, changed: 1, uncertain: 0 },
-    ]);
+    expect(overview.changes.map((change) => change.id)).toEqual([1, 2, 3]);
+    expect(overview.changes.some((change) => change.id === 5)).toBe(false);
+    expect(overview).not.toHaveProperty("changeGroups");
   });
 
   it("exposes generated description provenance and evidence", () => {
@@ -383,7 +382,7 @@ describe("product overview task entries", () => {
     expect(overview.taskEntries).toEqual([
       { key: "capability", question: "这个产品现在能做什么？", href: "/products/default/radar?view=spec", disabledReason: null },
       { key: "release-impact", question: "这次发布改变了什么？", href: "/products/default/radar?view=changes#release-12", disabledReason: null },
-      { key: "regression", question: "这次建议重新验证什么？", href: "/products/default/radar?view=changes#release-12", disabledReason: null },
+      { key: "regression", question: "这次建议重新验证什么？", href: "/products/default/radar?view=changes#regression-12", disabledReason: null },
       { key: "traceable-changes", question: "最近有哪些可追溯的变化？", href: "/products/default/radar?view=changes", disabledReason: null },
     ]);
   });
@@ -420,9 +419,8 @@ describe("product overview task entries", () => {
     ]);
   });
 
-  // BM-6/B2 口径：场景证据全为测试/文档时，发布稿勾选计数与影响投影不再计入；
-  // changeStats（时间线）保持全量；实现证据的影响文本优先于测试佐证文本。
-  it("excludes test-only scenario changes from publish counts and deprioritizes their impact texts", () => {
+  // BM-6/B2 口径：实现证据的影响文本优先于测试佐证文本；changeStats 保持全量。
+  it("deprioritizes test-only impact texts while keeping full change stats", () => {
     const overview = buildProductOverview({
       productBase: "/products/default/radar",
       product: { id: 1, slug: "radar", name: "Radar", description: "" },
@@ -439,8 +437,6 @@ describe("product overview task entries", () => {
       ],
       latestRun: { status: "succeeded" },
     });
-    // 发布稿勾选计数只含实现证据变化（登录的 test-only 场景变化被排除）
-    expect(overview.changeGroups).toEqual([{ featureName: "规格", added: 0, removed: 0, changed: 1, uncertain: 0 }]);
     // 时间线 stats 保持全量口径
     expect(overview.changeStats).toEqual({ added: 1, removed: 0, changed: 1, uncertain: 0 });
     // 影响文本实现证据优先：规格组（实现证据）排前，登录组（纯测试佐证）靠后仍在

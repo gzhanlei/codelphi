@@ -14,6 +14,14 @@ export function ProductFocus({ data, locale = "zh-CN" }: { data: ReturnType<type
   return (
     <div className="product-focus">
       <section className="overview-panel">
+        <div className="overview-panel-heading"><h2>{pick(locale, COPY.attentionTitle)}</h2></div>
+        {data.emptyAttention ? <p className="overview-note">{pick(locale, COPY.empty)}</p> : data.attention.map((item) => (
+          <div className="impact-item" key={item.featureName}><strong>{item.featureName}</strong><p>{item.reason}</p></div>
+        ))}
+        {data.confirmations.length > 0 ? <details className="overview-note"><summary>{pick(locale, COPY.confirmationTitle)}（{data.confirmations.length}）</summary><p>{data.confirmations.map((item) => item.featureName).join("、")}</p></details> : null}
+      </section>
+
+      <section className="overview-panel">
         <div className="overview-panel-heading"><h2>{pick(locale, COPY.changesTitle)}</h2></div>
         {data.changes.length > 0 ? <p className="overview-note">{pick(locale, COPY.changesNotice)}</p> : null}
         {data.changes.length === 0 ? <p className="overview-note">{pick(locale, COPY.noChanges)}</p> : data.changes.map((change) => (
@@ -23,14 +31,6 @@ export function ProductFocus({ data, locale = "zh-CN" }: { data: ReturnType<type
             {change.evidencePaths.length > 0 ? <p>证据：{[...new Set(change.evidencePaths)].join("、")}</p> : null}
           </details>
         ))}
-      </section>
-
-      <section className="overview-panel">
-        <div className="overview-panel-heading"><h2>{pick(locale, COPY.attentionTitle)}</h2></div>
-        {data.emptyAttention ? <p className="overview-note">{pick(locale, COPY.empty)}</p> : data.attention.map((item) => (
-          <div className="impact-item" key={item.featureName}><strong>{item.featureName}</strong><p>{item.reason}</p></div>
-        ))}
-        {data.confirmations.length > 0 ? <details className="overview-note"><summary>{pick(locale, COPY.confirmationTitle)}（{data.confirmations.length}）</summary><p>{data.confirmations.map((item) => item.featureName).join("、")}</p></details> : null}
       </section>
     </div>
   );

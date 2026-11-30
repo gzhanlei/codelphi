@@ -30,7 +30,7 @@ vi.mock("@/components/analysis-feedback-button", () => ({ AnalysisFeedbackButton
 vi.mock("@/components/remove-product-button", () => ({ RemoveProductButton: () => null }));
 vi.mock("@/components/product-navigation", () => ({
   ProductTabs: ({ productBase }: { productBase: string }) => createElement("span", { "data-base": productBase }),
-  ProductView: ({ canEdit }: { canEdit: boolean }) => createElement("div", { "data-can-edit": String(canEdit) }),
+  ProductView: ({ canEdit, isDemo }: { canEdit: boolean; isDemo?: boolean }) => createElement("div", { "data-can-edit": String(canEdit), "data-is-demo": String(isDemo) }),
   RepositoryLink: () => null,
   RunStatus: () => null,
 }));
@@ -60,6 +60,7 @@ describe("public demo product page (canonical org-qualified route)", () => {
     // 设计 §11.1：demo 匿名只读，编辑控件不再为展示而伪装成可编辑（canEdit=false），
     // 匿名 demo 不渲染写入口；demo guard + 服务端校验仍是最终边界。
     expect(html).toContain('data-can-edit="false"');
+    expect(html).toContain('data-is-demo="true"');
     expect(html).not.toContain("登录后可分析");
     expect(html).not.toContain("data-remove-product");
     expect(resolvePublicDemoProduct).toHaveBeenCalledWith("default", "reporadar");
@@ -101,6 +102,10 @@ describe("public demo product page (canonical org-qualified route)", () => {
     expect(html).not.toContain("?view=settings");
   });
 
+  it("redirects a retired release-notes bookmark to release changes", async () => {
+    await expect(renderPage("default", "reporadar", { view: "notes", mode: "flow", feature: "12" })).rejects.toThrow("NEXT_REDIRECT:/products/default/reporadar?view=changes&mode=flow&feature=12");
+  });
+
   it("still redirects anonymous visitors for non-demo slugs", async () => {
     vi.mocked(resolvePublicDemoProduct).mockResolvedValue(null);
     await expect(renderPage("default", "other-product")).rejects.toThrow("NEXT_REDIRECT:/login");
@@ -112,6 +117,7 @@ describe("public demo product page (canonical org-qualified route)", () => {
     vi.mocked(resolvePublicDemoProduct).mockResolvedValue(demo);
     const html = await renderPage("default", "reporadar");
     expect(html).toContain('data-can-edit="false"');
+    expect(html).toContain('data-is-demo="true"');
     expect(html).not.toContain("登录后可分析");
   });
 

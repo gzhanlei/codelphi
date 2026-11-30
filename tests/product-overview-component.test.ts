@@ -12,11 +12,10 @@ function completeOverview() {
     productBase: "/products/default/radar",
     product: { id: 1, slug: "radar", name: "Radar", description: "代码驱动的产品知识中心", descriptionSource: "generated", descriptionEvidence: [{ path: "lib/analysis.ts", startLine: 185 }] },
     features: [{ id: 1, name: "产品分析", displayName: "产品能力总览", summary: "从代码生成规格", parentId: null, source: "generated" }],
-    scenarios: [{ id: 2, featureId: 1, reference: "HP-1", context: "用户", action: "分析", outcome: "规格", category: "happy", source: "generated", evidence: [] }],
+    scenarios: [{ id: 2, featureId: 1, reference: "HP-1", context: "用户", action: "分析", outcome: "规格", category: "happy", source: "generated", evidence: [{ path: "lib/analysis.ts", startLine: 185 }] }],
     releases: [{ id: 8, title: "首版", summary: "Summary", sha: "abcdef123456", url: "", committedAt: new Date("2026-11-01"), specVersionId: 8 }],
     behaviorChanges: [{ id: 3, releaseId: 8, kind: "added", entityType: "feature", featureName: "产品分析", scenarioReference: "", summary: "新增分析能力", before: null, after: {} }],
     latestRun: { status: "succeeded" },
-    releaseNotes: [{ releaseId: 8, status: "published", headline: "首个公开版本" }],
     coverage: { coverageRatio: 0.421, implFilesAssembled: 12, implFilesTotal: 28, partitionsCapped: false },
   });
 }
@@ -30,15 +29,15 @@ describe("product overview rendering (Specsight 原则版式)", () => {
     expect(html).toContain("产品分析 是怎么工作的？");
     expect(html).toContain("产品能力总览");
     expect(html).toContain("当前核心能力");
-    expect(html).toContain("完整能力（规格）");
+    expect(html).toContain("全部能力（1）→");
     expect(html.match(/当前核心能力/g)).toHaveLength(1);
-    expect(html.indexOf("当前核心能力")).toBeLessThan(html.indexOf("最近重要变化"));
+    expect(html.indexOf("最近重要变化")).toBeLessThan(html.indexOf("当前核心能力"));
     expect(html).toContain("发布时间线");
     expect(html).toContain('href="?view=changes#release-8"');
     expect(html).toContain("产品分析");
-    // 发布时间线标题优先用合成 headline，commit 标题仅作回退
-    expect(html).toContain("首个公开版本");
-    expect(html).not.toContain(">首版</a>");
+    // 时间线只使用发布自身标题，不再混入已下线的发布稿标题
+    expect(html).toContain(">首版</a>");
+    expect(html).not.toContain("首个公开版本");
     expect(html).not.toContain("overview-trust-line");
     expect(html).not.toContain("知识健康");
     expect(html).not.toContain("源码装配覆盖率");
@@ -49,6 +48,36 @@ describe("product overview rendering (Specsight 原则版式)", () => {
     expect(html).not.toContain("规格未覆盖不等于产品不支持");
     expect(html).not.toContain("架构");
     expect(html).not.toContain("/architecture/");
+  });
+
+  it("places technical spec, analysis and evidence metadata in bottom details", () => {
+    const html = renderToStaticMarkup(createElement(ProductOverview, { data: completeOverview() }));
+    const timelineAt = html.indexOf("发布时间线");
+    const technicalAt = html.indexOf("data-overview-technical");
+    expect(technicalAt).toBeGreaterThan(timelineAt);
+    expect(html).toContain("规格、分析与证据");
+    expect(html).toContain("Spec v8");
+    expect(html).toContain("最近分析成功");
+    expect(html).toContain("当前规格：1 个功能、1 个场景");
+    expect(html).toContain("1 条去重证据路径用于追溯来源");
+    expect(html).toContain("不代表完整实现或运行时覆盖");
+    expect(html).not.toContain("源码装配覆盖率");
+  });
+
+  it("uses the unabridged capability total in the all-capabilities link", () => {
+    const features = Array.from({ length: 8 }, (_, index) => ({ id: index + 1, name: `能力 ${index + 1}`, summary: "", parentId: null, source: "generated" as const }));
+    const data = buildProductOverview({
+      productBase: "/products/default/radar",
+      product: { id: 1, slug: "radar", name: "Radar", description: "" },
+      features,
+      scenarios: [],
+      scenarioStats: { total: 0, manual: 0, countByFeature: Object.fromEntries(features.map((feature) => [feature.id, feature.id])) },
+      releases: [], behaviorChanges: [], latestRun: { status: "succeeded" },
+    });
+    const html = renderToStaticMarkup(createElement(ProductOverview, { data }));
+    expect(data.capabilities).toHaveLength(6);
+    expect(html).toContain("全部能力（8）→");
+    expect(html).not.toContain("能力 1</strong>");
   });
 
   it("timeline shows one line per release and never dumps per-scenario entries (合并发布)", () => {
@@ -146,7 +175,7 @@ describe("product overview rendering (Specsight 原则版式)", () => {
     expect(html).not.toContain("Spec v0");
   });
 
-  it("aggregates latest-release changes per feature in the overview data (供发布产品对话框勾选)", () => {
+  it("orders latest-release changes without a release-publish projection", () => {
     const data = buildProductOverview({
       productBase: "/products/default/radar",
       product: { id: 1, slug: "radar", name: "Radar", description: "" },
@@ -162,14 +191,6 @@ describe("product overview rendering (Specsight 原则版式)", () => {
     });
     expect(data.changes.map((change) => change.id)).toEqual([2, 3, 1]);
     expect(data.changeStats).toEqual({ added: 1, removed: 1, changed: 2, uncertain: 0 });
-    // 发布产品对话框按功能勾选：changeGroups 供 feature 级复选框
-    expect(data.changeGroups).toHaveLength(4);
-    expect(Object.fromEntries(data.changeGroups.map((group) => [group.featureName, { added: group.added, changed: group.changed, removed: group.removed }]))).toMatchObject({
-      "甲功能": { added: 0, changed: 1, removed: 0 },
-      "乙功能": { added: 1, changed: 0, removed: 0 },
-      "丙功能": { added: 0, changed: 0, removed: 1 },
-      "丁功能": { added: 0, changed: 1, removed: 0 },
-    });
   });
 });
 

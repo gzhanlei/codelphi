@@ -7,8 +7,8 @@ export function FormError({ message }: { message: string }) {
   return <TextMessage message={message} className="error-banner" role="alert" />;
 }
 
-export function InlineMessage({ message }: { message: string }) {
-  return <TextMessage message={message} className="inline-message" />;
+export function InlineMessage({ message, tone = "status" }: { message: string; tone?: "status" | "alert" }) {
+  return <TextMessage message={message} className="inline-message" role={tone} />;
 }
 
 import { pick, type UiLocale } from "@/lib/ui-locale";

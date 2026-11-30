@@ -55,6 +55,22 @@ describe("new product submission", () => {
     expect(html).toContain("English");
   });
 
+  it("explains the real first-run SAU rule and waiting state", () => {
+    const html = renderToStaticMarkup(createElement(NewProductForm, { connections: [], hasServerToken: false, defaultOutputLanguage: "en", modelConfigured: true }));
+    expect(html).toContain("1 SAU");
+    expect(html).toContain("失败释放");
+    expect(html).toContain("每 3 秒");
+    expect(html).not.toContain("预计需要");
+  });
+
+  it("links to model settings when immediate analysis lacks a model", () => {
+    const html = renderToStaticMarkup(createElement(NewProductForm, { connections: [], hasServerToken: false, defaultOutputLanguage: "en", modelConfigured: false }));
+    expect(html).toContain('href="/settings"');
+    expect(html).toContain("还没有配置模型");
+    const ready = renderToStaticMarkup(createElement(NewProductForm, { connections: [], hasServerToken: false, defaultOutputLanguage: "en", modelConfigured: true }));
+    expect(ready).not.toContain("还没有配置模型");
+  });
+
   it("stays on the form and restores submission after a registration failure", async () => {
     const setPending = vi.fn();
     const setError = vi.fn();

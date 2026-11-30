@@ -42,11 +42,13 @@ describe("codelphi radar installation page", () => {
     mockLocale.value = "zh-CN";
     const html = renderToStaticMarkup(await RadarInstallPage());
     // 页面里的尖括号会被转义，所以占位符按转义后的样子找。
-    for (const text of ["snapshot.cjs config", "snapshot.cjs publish /path/to/repo --slug &lt;product-slug&gt;", "--workdir .codelphi-publish --prepare", "--workdir .codelphi-publish --finalize", "源码文件、补丁和源码摘录都不离开本机", "不经过 CoDelphi"]) expect(html).toContain(text);
+    for (const text of ["snapshot.cjs config", "snapshot.cjs publish /path/to/repo --slug &lt;product-slug&gt;", "--workdir .codelphi-publish --prepare", "--workdir .codelphi-publish --finalize", "原始仓库文件和补丁不上传到 CoDelphi", "分析所需的源码上下文会发送给你选择的模型服务商", "高级命令与发布方式", "<details"]) expect(html).toContain(text);
+    expect(html).not.toContain("源码文件、补丁和源码摘录都不离开本机");
 
     mockLocale.value = "en";
     const english = renderToStaticMarkup(await RadarInstallPage());
-    for (const text of ["Publish an analysis to CoDelphi", "Source files, patches, and source excerpts never leave the machine", "not through CoDelphi", "--finalize only uploads and does not call a model"]) expect(english).toContain(text);
+    for (const text of ["Publish an analysis to CoDelphi", "Raw repository files and patches are not uploaded to CoDelphi", "source context required for analysis is sent to your selected model provider", "Advanced commands and publishing"]) expect(english).toContain(text);
+    expect(english).not.toContain("never leave the machine");
     expect(english).not.toContain("客户端分析");
     expect(english).not.toContain("不离开本机");
   });

@@ -29,6 +29,10 @@ describe("spec workspace analysis boundary", () => {
     expect(html).not.toContain("源码装配覆盖率");
     expect(html).not.toContain("已装配实现文件");
     expect(html).not.toContain("趟提取");
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain('aria-label="搜索规格"');
+    expect(html).toContain('aria-label="向规格提问"');
+    expect(html).toContain('aria-label="行为查询"');
     expect(html).toContain("运行时开关与数据依赖行为静态提取不可见");
     expect(html).toContain("编辑/新增场景");
     expect(html).not.toContain("低于 100% 是设计内行为");

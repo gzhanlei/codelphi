@@ -1,5 +1,7 @@
 # CoDelphi Docker 化部署迁移方案
 
+> 2026-11-30 状态补充：发布稿及其公开 Changelog 已下线；文中相关段落仅作历史设计记录，不代表当前能力。
+
 > 2026-11-12 起草。目标：生产部署从「git checkout + 服务器侧构建」迁移到「无源码 Docker Compose 产物部署」，对齐本机 SalesBuddy 已验证的部署形态（`/data/www/salesbuddy`：sha 固定镜像、部署锁、last_good/prev_good 回滚、迁移 profile、冒烟检查）。
 >
 > 状态：**✅ 已实施并完成首次部署**（2026-11-12，镜像 `codelphi-server:sha-dcea71b`，systemd 已停用保留应急）。首次走 GitHub 不可达窗口 → 实际通道 = 本地构建 `docker save | gzip | ssh docker load`（约 320MB 镜像，秒级切换，零错误日志）。实施实况与两个踩坑见 §9。

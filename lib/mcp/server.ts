@@ -72,7 +72,7 @@ async function resolveScenarioRowId(productId: number, stableKey: string, refere
  * A1 MCP server 的只读工具面（docs/specsight-gap-improvement-plan.md §4.1）。
  * 作用域：API key 的组织。越权（产品不属于该组织）一律返回空结果而非报错，防枚举。
  * 每个返回项带 stable link 与 evidence blob 链接——相对竞品的差异化，不得省略。
- * 工具集没有创建项目 / 编辑场景 / 邀请成员 / 改账单 / 发布 release notes 的能力。
+ * 工具集没有创建项目 / 编辑场景 / 邀请成员 / 修改账单的能力。
  */
 
 export const MCP_PROTOCOL_VERSION = "2025-06-18";
@@ -110,7 +110,6 @@ export const MCP_TOOLS: McpToolDef[] = [
   { name: "wait_for_release", description: "按 after_sha 等待最新分析尝试与 release 持久化；最长 60 秒，timeout 不等于 failed", inputSchema: { type: "object", properties: { slug: { type: "string" }, sha: { type: "string" }, timeoutSeconds: { type: "number" }, pollSeconds: { type: "number" } }, required: ["slug", "sha"] } },
   { name: "get_knowledge_health", description: "知识健康事实统计（漂移清单/核实覆盖/回归四态/维护分布；无综合分、无 Bus Factor）", inputSchema: { type: "object", properties: { slug: { type: "string" } }, required: ["slug"] } },
   { name: "get_feature_connections", description: "功能间的确定性连接（共享证据文件面；每条带依据文件清单，无 LLM 推断）。可选 path=只看以该文件为证据的功能邻域；可选 feature=稳定键，只返回该功能的连接", inputSchema: { type: "object", properties: { slug: { type: "string" }, path: { type: "string" }, feature: { type: "string" } }, required: ["slug"] } },
-  { name: "get_release_notes", description: "单条发布的人工发布稿（块级、含 override 后文案与证据路径；未生成返回空）", inputSchema: { type: "object", properties: { slug: { type: "string" }, releaseId: { type: "number" } }, required: ["slug", "releaseId"] } },
   { name: "get_digest", description: "最近一期周期行为摘要（滚动 7 天分桶：support/sales/marketing；无则返回空）", inputSchema: { type: "object", properties: { slug: { type: "string" } }, required: ["slug"] } },
   { name: "send_feedback", description: "发现账本与代码不符时上报（只写反馈表，无其他写权限）：带三要素——哪个场景、哪份证据、代码实际行为，由 AI 裁决管线自动核实处置（确认缺陷即触发修复性重建，误报驳回），仅证据不足的进入人工队列", inputSchema: { type: "object", properties: { slug: { type: "string" }, kind: { type: "string", enum: ["bug", "question", "suggestion"] }, message: { type: "string" }, regressionStableKey: { type: "string" } }, required: ["slug", "kind", "message"] } },
 ];
@@ -627,45 +626,6 @@ async function callTool(runtime: McpRuntime, name: string, args: Record<string, 
     const path = typeof args.path === "string" && args.path.trim() ? args.path.trim() : undefined;
     const feature = typeof args.feature === "string" && args.feature.trim() ? args.feature.trim() : undefined;
     return { connections: await loadFeatureConnections(execute, product.id, { path, featureStableKey: feature }) };
-  }
-
-  if (name === "get_release_notes") {
-    const releaseId = Number(args.releaseId ?? 0);
-    const notes = await queryRows<{ id: number; status: string; emphasis: string; shareToken: string | null; publishedAt: Date | null }>(
-      execute("SELECT id, status, emphasis, share_token AS shareToken, published_at AS publishedAt FROM release_notes WHERE release_id = ? AND product_id = ?", [releaseId, product.id]),
-    );
-    const note = notes[0];
-    if (!note) return {};
-    const blocks = await queryRows<{ position: number; kind: string; featureName: string; scenarioReference: string; summary: string; summaryOverride: string | null; highlightType: string | null; beforeJson: unknown; afterJson: unknown }>(
-      execute(
-        `SELECT b.position, c.kind, c.feature_name AS featureName, c.scenario_reference AS scenarioReference,
-              c.summary, b.summary_override AS summaryOverride, c.highlight_type AS highlightType,
-              c.before_json AS beforeJson, c.after_json AS afterJson
-       FROM release_note_blocks b JOIN spec_changes c ON c.id = b.spec_change_id
-       WHERE b.release_note_id = ? ORDER BY b.position`,
-        [note.id],
-      ),
-    );
-    return {
-      status: note.status,
-      emphasis: note.emphasis,
-      publishedAt: note.publishedAt,
-      publicUrl: note.status === "published" && note.shareToken ? `/share/notes/${note.shareToken}` : null,
-      blocks: blocks.map((block) => ({
-        position: Number(block.position),
-        kind: block.kind,
-        featureName: block.featureName,
-        scenarioReference: block.scenarioReference,
-        // 人工改写优先（与公开页同口径）；summary 锚定 spec_change
-        summary: (block.summaryOverride ?? "").trim() || block.summary,
-        overridden: Boolean((block.summaryOverride ?? "").trim()),
-        highlightType: block.highlightType,
-        evidencePaths: [
-          ...evidencePathsForReconcile(block.beforeJson),
-          ...evidencePathsForReconcile(block.afterJson),
-        ],
-      })),
-    };
   }
 
   if (name === "get_digest") {

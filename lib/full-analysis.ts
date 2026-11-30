@@ -780,7 +780,7 @@ export async function runInventoryFullAnalysis(
     const releaseTitle = (input.change.message ?? "").split("\n")[0].trim().slice(0, 120)
       || (outputLanguage === "en" ? "Inventory full rebuild" : "行为清单全量重建");
     const releaseSummary = outputLanguage === "en"
-      ? "Inventory-based full rebuild: release notes are projected from the merged spec facts, not inferred from commit messages."
+      ? "Inventory-based full rebuild: change summaries are projected from the merged spec facts, not inferred from commit messages."
       : "行为清单全量重建：发布说明由合并后的规格事实统一投影，不由提交消息推断。";
     const chunks: ExtractionChunk[] = manifest.units.map((unit) => {
       const assignments = assignmentsByUnit.get(unit.unitKey) ?? [];

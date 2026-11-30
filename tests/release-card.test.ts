@@ -17,7 +17,7 @@ const behaviorChanges: BehaviorChangeRow[] = [
 ];
 const aiChanges: ChangeRow[] = [{ id: 201, releaseId: 7, featureName: "统一登录", kind: "changed", description: "登录跳转逻辑调整", userImpact: "", evidence: [] }];
 
-function renderCard(overrides: { defaultOpen?: boolean; behaviorChanges?: BehaviorChangeRow[]; aiChanges?: ChangeRow[]; reviewedChanges?: ChangeRow[]; tasks?: RegressionTaskView[] } = {}) {
+function renderCard(overrides: { defaultOpen?: boolean; behaviorChanges?: BehaviorChangeRow[]; aiChanges?: ChangeRow[]; reviewedChanges?: ChangeRow[]; tasks?: RegressionTaskView[]; canEdit?: boolean; deepLinkHash?: string } = {}) {
   return renderToStaticMarkup(createElement(ReleaseCard, {
     slug: "codelphi",
     release,
@@ -25,8 +25,9 @@ function renderCard(overrides: { defaultOpen?: boolean; behaviorChanges?: Behavi
     behaviorChanges: overrides.behaviorChanges ?? behaviorChanges,
     reviewedChanges: overrides.reviewedChanges,
     tasks: overrides.tasks ?? tasks,
-    canEdit: false,
+    canEdit: overrides.canEdit ?? false,
     defaultOpen: overrides.defaultOpen,
+    deepLinkHash: overrides.deepLinkHash,
   }));
 }
 
@@ -43,7 +44,7 @@ describe("release card collapse", () => {
   it("renders the latest release expanded with a count summary", () => {
     const html = renderCard({ defaultOpen: true });
     expect(html).toContain("release-details");
-    expect(html).toContain(' open');
+    expect(html).toContain('class="behavior-section regression-section" id="regression-7" open=""');
     expect(html).toContain("行为变化 2 条");
     expect(html).toContain("变更说明 1 条");
   });
@@ -90,9 +91,38 @@ describe("release card collapse", () => {
     expect(html).toContain("场景表述仅措辞差异（行为等价，未计入行为变化）");
     expect(html).not.toContain("其他发布的折叠项");
   });
+  it("opens for both release and regression deep links", () => {
+    const releaseHash = renderCard({ defaultOpen: false, deepLinkHash: "#release-7" });
+    const regressionHash = renderCard({ defaultOpen: false, deepLinkHash: "#regression-7" });
+    const unrelatedHash = renderCard({ defaultOpen: false, deepLinkHash: "#release-8" });
+
+    expect(releaseHash).toContain('<details class="release-details" open="">');
+    expect(regressionHash).toContain('<details class="release-details" open="">');
+    expect(unrelatedHash).not.toContain('<details class="release-details" open="">');
+  });
+
+  it("does not expose retired release-notes controls", () => {
+    expect(renderCard({ defaultOpen: true })).not.toContain("release-notes");
+  });
 });
 
 describe("regression task rendering", () => {
+  it("shows pending and failed counts with a visible regression anchor outside technical details", () => {
+    const html = renderCard({
+      defaultOpen: false,
+      tasks: [tasks[0], { ...tasks[1], status: "failed" }],
+    });
+
+    expect(html).toContain('class="release-regression-summary" href="#regression-7"');
+    expect(html).toContain("回归 2 项 · 待验证 1 · 未通过 1");
+    expect(html).toContain('id="regression-7"');
+    expect(html).toContain('</details><details class="behavior-section regression-section" id="regression-7">');
+  });
+
+  it("shows a zero-attention summary without hiding passed work", () => {
+    const html = renderCard({ tasks: [{ ...tasks[0], status: "passed" }] });
+    expect(html).toContain("回归 1 项 · 待验证 0 · 未通过 0");
+  });
   it("shows the marker for a non-pending task", () => {
     const html = renderCard({
       defaultOpen: true,
@@ -112,5 +142,35 @@ describe("regression task rendering", () => {
     expect(html).toContain("证据路径命中");
     expect(html).toContain("lib/token.ts");
     expect(html).not.toContain("由 ");
+  });
+
+  it("renders read-only regression statuses as badges instead of disabled selects", () => {
+    const html = renderCard({
+      defaultOpen: true,
+      tasks: [{ ...tasks[0], status: "passed" }],
+    });
+    expect(html).toContain('<span class="regression-status passed">已通过</span>');
+    expect(html).not.toContain("<select");
+    expect(html).not.toContain("disabled");
+  });
+
+  it("does not render skip or failure note inputs for read-only regression tasks", () => {
+    const skipped = renderCard({ defaultOpen: true, tasks: [{ ...tasks[0], status: "skipped", skipReason: "不适用" }] });
+    const failed = renderCard({ defaultOpen: true, tasks: [{ ...tasks[0], status: "failed", failureNote: "链接失效" }] });
+    expect(skipped).not.toContain("regression-note");
+    expect(failed).not.toContain("regression-note");
+    expect(skipped).not.toContain("<select");
+    expect(failed).not.toContain("<select");
+  });
+
+  it("keeps status selects and applicable note inputs for editors", () => {
+    const html = renderCard({
+      defaultOpen: true,
+      canEdit: true,
+      tasks: [{ ...tasks[0], status: "failed", failureNote: "链接失效" }],
+    });
+    expect(html).toContain("<select");
+    expect(html).not.toContain("disabled");
+    expect(html).toContain("regression-note");
   });
 });

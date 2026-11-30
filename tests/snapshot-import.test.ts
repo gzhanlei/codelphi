@@ -225,11 +225,11 @@ describe("importSnapshotArtifact 幂等回归（refactor 曾丢早退）", () =>
 });
 
 describe("importSnapshotArtifact 理解层随导入落库（migration 083）", () => {
-  /** 两个功能：统一登录（1 条 happy）、发布稿（1 条 happy + 1 条 edge）。 */
+  /** 两个功能：统一登录（1 条 happy）、发布变化（1 条 happy + 1 条 edge）。 */
   const withPresentation = () => {
     const artifact = JSON.parse(JSON.stringify(validArtifact));
     artifact.features.push({
-      name: "发布稿",
+      name: "发布变化",
       summary: "对外发布说明",
       scenarios: [
         { reference: "HP-1", context: "有新发布", action: "点击发布", outcome: "生成分享页", category: "happy", evidence: [{ path: "lib/notes.ts", startLine: 3 }] },
@@ -239,12 +239,12 @@ describe("importSnapshotArtifact 理解层随导入落库（migration 083）", (
     artifact.presentation = {
       tagline: "一句话说明产品",
       coreCapabilities: [
-        { name: "账户与发布", summary: "登录后对外发布", featureNames: ["统一登录", "发布稿"], scenarioRefs: [] },
+        { name: "账户与发布", summary: "登录后对外发布", featureNames: ["统一登录", "发布变化"], scenarioRefs: [] },
         { name: "成员都没导入", summary: "s", featureNames: ["不存在的功能"], scenarioRefs: [] },
       ],
       journeys: [
-        { name: "登录后发布", steps: [{ featureName: "统一登录", reference: "HP-1" }, { featureName: "发布稿", reference: "HP-1" }] },
-        { name: "引用了 edge 场景", steps: [{ featureName: "统一登录", reference: "HP-1" }, { featureName: "发布稿", reference: "EC-1" }] },
+        { name: "登录后发布", steps: [{ featureName: "统一登录", reference: "HP-1" }, { featureName: "发布变化", reference: "HP-1" }] },
+        { name: "引用了 edge 场景", steps: [{ featureName: "统一登录", reference: "HP-1" }, { featureName: "发布变化", reference: "EC-1" }] },
         { name: "引用了未导入的场景", steps: [{ featureName: "统一登录", reference: "HP-1" }, { featureName: "不存在的功能", reference: "HP-1" }] },
       ],
       concepts: [{ name: "概念不随导入", summary: "s", scenarioRefs: [], relations: [] }],
@@ -270,7 +270,7 @@ describe("importSnapshotArtifact 理解层随导入落库（migration 083）", (
     expect(payload!.status).toBe("generated");
     expect(payload!.tagline).toBe("一句话说明产品");
     // 成员全部落空的能力分组、引用 edge 场景或未导入场景的旅程逐条丢弃
-    expect(payload!.capabilities.map((capability) => [capability.name, capability.featureNames])).toEqual([["账户与发布", ["统一登录", "发布稿"]]]);
+    expect(payload!.capabilities.map((capability) => [capability.name, capability.featureNames])).toEqual([["账户与发布", ["统一登录", "发布变化"]]]);
     // 旅程按它实际触及的能力打标签：两步都在「账户与发布」里
     expect(payload!.journeys.map((journey) => [journey.name, journey.tier, journey.capabilityNames])).toEqual([["登录后发布", "headline", ["账户与发布"]]]);
     expect(payload!.coverage).toEqual({ featuresTotal: 2, featuresInJourneys: 2, scenariosInJourneys: 2 });
@@ -288,12 +288,12 @@ describe("importSnapshotArtifact 理解层随导入落库（migration 083）", (
     expect(save).toBeDefined();
     const [productId, specVersionId, language, status, source, tagline, capabilitiesJson, journeysJson] = save!.params;
     expect([productId, specVersionId, language, status, source, tagline]).toEqual([77, null, "zh-CN", "generated", "ai_snapshot_import", "一句话说明产品"]);
-    expect(JSON.parse(String(capabilitiesJson))).toEqual([{ name: "账户与发布", summary: "登录后对外发布", featureNames: ["统一登录", "发布稿"] }]);
-    expect(JSON.parse(String(journeysJson))).toEqual([{ name: "登录后发布", tier: "headline", capabilityNames: ["账户与发布"], steps: [{ featureName: "统一登录", reference: "HP-1" }, { featureName: "发布稿", reference: "HP-1" }] }]);
+    expect(JSON.parse(String(capabilitiesJson))).toEqual([{ name: "账户与发布", summary: "登录后对外发布", featureNames: ["统一登录", "发布变化"] }]);
+    expect(JSON.parse(String(journeysJson))).toEqual([{ name: "登录后发布", tier: "headline", capabilityNames: ["账户与发布"], steps: [{ featureName: "统一登录", reference: "HP-1" }, { featureName: "发布变化", reference: "HP-1" }] }]);
     // 指纹与「导入后按库内数据算出的账本指纹」逐字相同：后续分析钩子判定未变化，不会为同一份规格再调模型
     const ledger = {
       language: "zh-CN" as const,
-      features: [{ id: 501, name: "统一登录", parentId: null }, { id: 900, name: "发布稿", parentId: null }],
+      features: [{ id: 501, name: "统一登录", parentId: null }, { id: 900, name: "发布变化", parentId: null }],
       scenarios: [
         { featureId: 501, reference: "HP-1", category: "happy" },
         { featureId: 900, reference: "HP-1", category: "happy" },

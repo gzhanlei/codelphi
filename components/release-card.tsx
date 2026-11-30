@@ -8,10 +8,10 @@ import { RELEASE_CARD } from "@/lib/ui-strings/product";
 import { formatDateIn } from "@/lib/format";
 import type { BehaviorChangeRow, ChangeRow, FoldedBehaviorChangeRow, ReleaseRow } from "@/lib/types";
 import { hitTypeLabel, regressionStatusLabel, type RegressionTaskStatus, type RegressionTaskView } from "@/lib/regression-task-view";
+import { regressionSummary, RELEASE_CHANGE_VIEW } from "@/lib/release-change-view";
 import { errorMessage } from "@/lib/error-message";
 import { BehaviorChangeItem } from "./behavior-change-item";
 import { ChangeItem } from "./change-item";
-import { ReleaseNotesPanel } from "./release-notes-panel";
 import { useDemoGuard } from "./demo-mode";
 
 function QuietRelease({ specVersionId, locale = "zh-CN" }: { specVersionId: number | null; locale?: UiLocale }) {
@@ -37,12 +37,13 @@ function ReasonTags({ task, locale = "zh-CN" }: { task: RegressionTaskView; loca
   );
 }
 
-function RegressionChecklist({ slug, release, changes, tasks, canEdit, locale = "zh-CN" }: {
+function RegressionChecklist({ slug, release, changes, tasks, canEdit, open = false, locale = "zh-CN" }: {
   slug: string;
   release: ReleaseRow;
   changes: BehaviorChangeRow[];
   tasks: RegressionTaskView[];
   canEdit: boolean;
+  open?: boolean;
   locale?: UiLocale;
 }) {
   const router = useRouter();
@@ -85,11 +86,11 @@ function RegressionChecklist({ slug, release, changes, tasks, canEdit, locale = 
   const statuses: RegressionTaskStatus[] = ["pending", "passed", "failed", "skipped"];
 
   return (
-    <div className="behavior-section regression-section">
-      <h3>
+    <details className="behavior-section regression-section" id={`regression-${release.id}`} open={open}>
+      <summary><h3>
         {pick(locale, RELEASE_CARD.regressionHeading)}
         <a className="overview-text-link" href={`/api/products/${slug}/releases/${release.id}/regression`}>{pick(locale, RELEASE_CARD.exportMarkdown)}</a>
-      </h3>
+      </h3></summary>
       {[...byFeature.entries()].map(([featureName, featureTasks]) => (
         <div className="regression-feature" key={featureName}>
           <h4>{featureName}</h4>
@@ -106,17 +107,16 @@ function RegressionChecklist({ slug, release, changes, tasks, canEdit, locale = 
                 )}
                 <div className="regression-controls">
                   <ReasonTags task={task} locale={locale} />
-                  <select
+                  {canEdit ? <select
                     aria-label={pick(locale, RELEASE_CARD.statusAria).replace("{feature}", featureName).replace("{reference}", task.reference ?? "")}
                     className={`regression-status ${task.status}`}
                     value={task.status}
-                    disabled={!canEdit}
                     onChange={(event) => void save(task.taskId, event.target.value as RegressionTaskStatus)}
                   >
                     {statuses.map((value) => (
                       <option key={value} value={value}>{regressionStatusLabel(value, locale)}</option>
                     ))}
-                  </select>
+                  </select> : <span className={`regression-status ${task.status}`}>{regressionStatusLabel(task.status, locale)}</span>}
                   {canEdit && task.status === "skipped" ? (
                     <input
                       className="regression-note"
@@ -147,20 +147,21 @@ function RegressionChecklist({ slug, release, changes, tasks, canEdit, locale = 
         </div>
       ))}
       {error ? <p className="description-dialog-error" role="alert">{error}</p> : null}
-    </div>
+    </details>
   );
 }
 
-function BehaviorList({ slug, release, changes, tasks, canEdit, locale = "zh-CN" }: {
+function BehaviorList({ slug, release, changes, tasks, canEdit, open, locale = "zh-CN" }: {
   slug: string;
   release: ReleaseRow;
   changes: BehaviorChangeRow[];
   tasks: RegressionTaskView[];
   canEdit: boolean;
+  open: boolean;
   locale?: UiLocale;
 }) {
-  if (tasks.length === 0) return <QuietRelease specVersionId={release.specVersionId} locale={locale} />;
-  return <RegressionChecklist slug={slug} release={release} changes={changes} tasks={tasks} canEdit={canEdit} locale={locale} />;
+  if (tasks.length > 0) return <RegressionChecklist slug={slug} release={release} changes={changes} tasks={tasks} canEdit={canEdit} open={open} locale={locale} />;
+  return changes.length === 0 ? <QuietRelease specVersionId={release.specVersionId} locale={locale} /> : null;
 }
 
 function AiChangeList({ changes, locale = "zh-CN" }: { changes: ChangeRow[]; locale?: UiLocale }) {
@@ -168,8 +169,12 @@ function AiChangeList({ changes, locale = "zh-CN" }: { changes: ChangeRow[]; loc
   return <div className="ai-change-section"><h3>{pick(locale, RELEASE_CARD.aiChangeHeading)}</h3>{changes.map((change) => <ChangeItem change={change} key={change.id} />)}</div>;
 }
 
-export function ReleaseCard({ slug, release, changes, reviewedChanges = [], behaviorChanges, foldedChanges = [], tasks = [], canEdit = false, changelogHref, defaultOpen = false, locale = "zh-CN" }: {
-  changelogHref?: string;
+function TechnicalBehaviorList({ changes, locale = "zh-CN" }: { changes: BehaviorChangeRow[]; locale?: UiLocale }) {
+  if (changes.length === 0) return null;
+  return <div className="behavior-section technical-behavior-section"><h3>{pick(locale, RELEASE_CHANGE_VIEW.behaviorHeading)}</h3>{changes.map((change) => <BehaviorChangeItem change={change} key={change.id} />)}</div>;
+}
+
+export function ReleaseCard({ slug, release, changes, reviewedChanges = [], behaviorChanges, foldedChanges = [], tasks = [], canEdit = false, defaultOpen = false, deepLinkHash = "", locale = "zh-CN" }: {
   slug: string;
   release: ReleaseRow;
   changes: ChangeRow[];
@@ -179,22 +184,25 @@ export function ReleaseCard({ slug, release, changes, reviewedChanges = [], beha
   tasks?: RegressionTaskView[];
   canEdit?: boolean;
   defaultOpen?: boolean;
+  /** Current URL hash supplied by ProductChanges after hydration/hash navigation. */
+  deepLinkHash?: string;
   locale?: UiLocale;
 }) {
   const releaseChanges = changes.filter((change) => change.releaseId === release.id);
   const releaseReviewedChanges = reviewedChanges.filter((change) => change.releaseId === release.id);
-  // 深链定位（总览 CTA「去校对并发布」）：命中 #release-{id} 时自动展开并滚动到卡片
-  const [openByHash, setOpenByHash] = useState(false);
+  // Both entry points open the technical details; the checklist itself remains outside that disclosure.
+  const openByHash = deepLinkHash === `#release-${release.id}` || deepLinkHash === `#regression-${release.id}`;
   const sectionRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    if (window.location.hash === `#release-${release.id}`) {
-      setOpenByHash(true);
-      sectionRef.current?.scrollIntoView({ block: "start" });
-    }
-  }, [release.id]);
+    if (!openByHash) return;
+    const target = document.getElementById(deepLinkHash.slice(1)) ?? sectionRef.current;
+    target?.scrollIntoView({ block: "start" });
+  }, [deepLinkHash, openByHash]);
   const releaseBehaviorChanges = behaviorChanges.filter((change) => change.releaseId === release.id);
   const releaseFolded = foldedChanges.filter((change) => change.releaseId === release.id);
   const releaseTasks = tasks.filter((task) => task.releaseId === release.id);
+  const regression = regressionSummary(releaseTasks, release.id);
+  const isOpen = defaultOpen || openByHash;
   const hasDetails = releaseBehaviorChanges.length > 0 || releaseChanges.length > 0 || releaseReviewedChanges.length > 0;
   return (
     <section className="release-card" id={`release-${release.id}`} ref={sectionRef}>
@@ -211,19 +219,25 @@ export function ReleaseCard({ slug, release, changes, reviewedChanges = [], beha
           : <code>{release.sha.slice(0, 7)}</code>}
       </div>
       <p className="release-summary">{release.summary}</p>
+      {regression.total > 0 ? (
+        <a className="release-regression-summary" href={`#regression-${release.id}`}>
+          {pick(locale, RELEASE_CHANGE_VIEW.regressionSummary)
+            .replace("{total}", String(regression.total))
+            .replace("{pending}", String(regression.pending))
+            .replace("{failed}", String(regression.failed))}
+        </a>
+      ) : null}
       {hasDetails ? (
-        <details className="release-details" open={defaultOpen || openByHash}>
+        <details className="release-details" open={isOpen}>
           <summary>
             <span>{pick(locale, RELEASE_CARD.detailsSummary).replace("{behavior}", String(releaseBehaviorChanges.length)).replace("{notes}", String(releaseChanges.length + releaseReviewedChanges.length))}</span>
-            <span className="release-details-toggle">{defaultOpen ? pick(locale, RELEASE_CARD.collapse) : pick(locale, RELEASE_CARD.expand)}</span>
+            <span className="release-details-toggle">{isOpen ? pick(locale, RELEASE_CARD.collapse) : pick(locale, RELEASE_CARD.expand)}</span>
           </summary>
-          <BehaviorList slug={slug} release={release} changes={releaseBehaviorChanges} tasks={releaseTasks} canEdit={canEdit} locale={locale} />
+          <TechnicalBehaviorList changes={releaseBehaviorChanges} locale={locale} />
           <AiChangeList changes={[...releaseChanges, ...releaseReviewedChanges]} locale={locale} />
-          <ReleaseNotesPanel slug={slug} releaseId={release.id} canEdit={canEdit} changelogHref={changelogHref} locale={locale} />
         </details>
-      ) : (
-        <BehaviorList slug={slug} release={release} changes={releaseBehaviorChanges} tasks={releaseTasks} canEdit={canEdit} locale={locale} />
-      )}
+      ) : null}
+      <BehaviorList slug={slug} release={release} changes={releaseBehaviorChanges} tasks={releaseTasks} canEdit={canEdit} open={isOpen} locale={locale} />
       {releaseFolded.length > 0 ? (
         <details className="release-details folded-changes">
           <summary>

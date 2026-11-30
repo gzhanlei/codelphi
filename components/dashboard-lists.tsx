@@ -52,9 +52,23 @@ function ProductCardContent({ product, pending, locale = "zh-CN" }: { product: D
   </>;
 }
 
-export function ProductGrid({ products, locale = "zh-CN" }: { products: DashboardProduct[]; locale?: UiLocale }) {
+export function ProductGrid({ products, locale = "zh-CN", canAddProduct = true }: { products: DashboardProduct[]; locale?: UiLocale; canAddProduct?: boolean }) {
   if (products.length === 0) {
-    return <div className="empty-state"><strong>{pick(locale, L.emptyProductsTitle)}</strong><p>{pick(locale, L.emptyProductsBody)}<code>npm run db:seed</code>{pick(locale, L.emptyProductsTail)}</p></div>;
+    const steps = [pick(locale, L.emptyStep1), pick(locale, L.emptyStep2), pick(locale, L.emptyStep3)];
+    return (
+      <div className="empty-state empty-dashboard">
+        <strong>{pick(locale, L.emptyProductsTitle)}</strong>
+        <p>{pick(locale, canAddProduct ? L.emptyProductsBody : L.emptyViewerBody)}</p>
+        {canAddProduct ? (
+          <>
+            <Link href="/products/new" className="primary-button">{pick(locale, L.addFirstProduct)}</Link>
+            <ol className="onboarding-steps">
+              {steps.map((step, index) => <li className="onboarding-step" key={step}><span aria-hidden="true">{index + 1}</span><p>{step}</p></li>)}
+            </ol>
+          </>
+        ) : null}
+      </div>
+    );
   }
   return (
     <>

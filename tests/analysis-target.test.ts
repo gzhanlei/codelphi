@@ -64,7 +64,7 @@ const IN_TARGET: string[] = [
   "request.ts",
   "lib/migration-planner.ts",
   // 名字以 release 开头的产品代码：release 只在 shell 脚本上算构建脚本
-  "lib/release-notes.ts",
+  "lib/release-change-projection.ts",
   "src/release_channel.rb",
   "lib/release_channel.ts",
   // 规格模块不是测试

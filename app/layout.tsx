@@ -9,8 +9,8 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: { default: "CoDelphi", template: "%s · CoDelphi" },
     description: pick(locale, {
-      "zh-CN": "把 GitHub 代码变更翻译成带证据的发布说明与回归范围，采纳前经人工核实",
-      en: "Translate GitHub code changes into evidence-backed release notes and regression scopes, signed off by human review",
+      "zh-CN": "把 GitHub 代码变更翻译成带证据的行为变化与回归范围，采纳前经人工核实",
+      en: "Translate GitHub code changes into evidence-backed behavior changes and regression scopes, signed off by human review",
     }),
   };
 }

@@ -39,10 +39,8 @@ import type { SpecFeature } from "./spec-diff";
 import type { FeatureCollapse, FeatureFold, MisplacedScenario, SpecAnchorFeature, SpecVersionCollapse } from "./spec-versions";
 import { markSpecDrift } from "./spec-drift";
 import { deliverAnalysisNotifications } from "./notifications";
-import { rewriteReleaseNoteCopy } from "./release-notes-enhance";
 import { baselineReleaseChangeFacts, buildReleaseChangeProjections, rewriteReleaseChangeProjections, type ReleaseChangeFact, type ReleaseChangeProjection } from "./release-change-projection";
 import { requestStructuredCompletion } from "./ai";
-import { loadNoteByRelease, loadBlockViews } from "./release-notes-service";
 import { ensureRegressionTasks } from "./regression-tasks";
 import { PRESENTATION_CALL_KIND, schedulePresentationRefresh } from "./product-presentation-service";
 import { invalidateProductPageCache } from "./public-demo";
@@ -65,7 +63,7 @@ export interface RunContext {
   /** 计费账户（= organization_id），run 创建时固化；结算禁止执行期读 cookie（契约 §4.8/B13）。 */
   accountId?: number | null;
   analyzeMode?: "full" | "incremental" | "rebaseline";
-  /** 分析输出语言（migration 072）：决定提取/发布稿/问答各 prompt 的语言段；缺省按 zh-CN。 */
+  /** 分析输出语言（migration 072）：决定提取/变化说明/问答各 prompt 的语言段；缺省按 zh-CN。 */
   outputLanguage?: "zh-CN" | "en";
   /** 这个 run 该不该由服务端执行（lib/analysis-executor）。loadRun 读出来；自己构造 run 的调用方不填就是托管。 */
   triggerType?: string;
@@ -847,31 +845,6 @@ async function runAnalysisBody(run: RunContext) {
   // M1 通知分发：分析事务提交后 best-effort 投递；失败只记日志，不影响分析结果。
   try {
     await deliverAnalysisNotifications({ run, releaseUrl: change.url, specVersionId, collapse, featureCollapses, misplacedCount: misplacedScenarios.length });
-    // 发布稿草稿文案成文化（best-effort）：按功能合并 → 用户影响语言 + 公告标题。
-    try {
-      if (releaseId) {
-        const note = await loadNoteByRelease(getDb().execute.bind(getDb()), releaseId);
-        if (note && note.status === "draft") {
-          const blocks = await loadBlockViews(getDb().execute.bind(getDb()), note.id);
-          const editable = blocks.filter((block) => !block.overridden);
-          if (editable.length > 0) {
-            const groups = [...new Set(editable.map((block) => block.featureName))].map((featureName) => ({
-              featureName,
-              blocks: editable.filter((block) => block.featureName === featureName).map((block) => ({ kind: block.kind, featureName: block.featureName, summary: block.summary })),
-            }));
-            const outcome = await rewriteReleaseNoteCopy(
-              { execute: (sql: string, params?: unknown[]) => getDb().execute(sql, params as never) },
-              { completion: (messages, billing) => requestStructuredCompletion(messages, billing) },
-              { noteId: note.id, releaseTitle: change.message.split("\n")[0].trim().slice(0, 120), emphasis: note.emphasis ?? "", releaseSummary: "", groups },
-              run.outputLanguage,
-            );
-            console.log("[release-notes] draft copy rewritten", { runId: run.id, releaseId, ...outcome, headline: outcome.headline });
-          }
-        }
-      }
-    } catch (error) {
-      console.warn("[release-notes] draft copy rewrite skipped", { runId: run.id, error: error instanceof Error ? error.message.slice(0, 160) : String(error) });
-    }
   } catch (error) {
     console.error("[notifications] delivery failed", error);
   }

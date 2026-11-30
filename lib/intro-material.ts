@@ -1,12 +1,12 @@
 /**
  * 【已暂停 2026-11-11，用户裁决】介绍材料/PPT 生成押后：PPT 不能只基于代码，
  * 还需要产品与市场分析等输入；本模块（含 service/定位块/迁移 061–063）保留为
- * 休眠资产，git 历史 d321315 可整体恢复。当前对外生成面只保留 release notes。
+ * 休眠资产，git 历史 d321315 可整体恢复。当前对外生成面只保留规格与发布变化。
  */
 import { z } from "zod";
 import { evidenceItems } from "./evidence";
 import { coverageByteLabel, coverageFilesLabel } from "./coverage-display";
-import { publishOrder, type ReleaseNoteChange } from "./release-notes";
+import { publishOrder, type BehaviorChangeCopy } from "./change-copy";
 
 /**
  * 介绍材料生成核心（GTM 桥面批次 2）：从行为账本组装事实清单 → AI 生成结构化大纲
@@ -73,7 +73,7 @@ export function buildIntroFactPack(input: {
   product: { name: string; description: string; descriptionSource?: string; positioning?: IntroPositioning | null };
   features: Array<{ id: number; name: string; summary: string; source: string }>;
   scenarios: Array<{ featureId: number; source: string; evidence: unknown }>;
-  behaviorChanges: Array<Pick<ReleaseNoteChange, "id" | "featureName" | "summary"> & { releaseId: number; highlightType?: string | null; kind: string }>;
+  behaviorChanges: Array<Pick<BehaviorChangeCopy, "id" | "featureName" | "summary"> & { releaseId: number; highlightType?: string | null; kind: string }>;
   releases: Array<{ id: number; title: string; summary: string }>;
   coverage?: { coverageRatio: number; implFilesAssembled: number; implFilesTotal: number; partitionsUsed: number } | null;
 }): IntroFactPack {

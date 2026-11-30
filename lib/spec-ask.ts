@@ -3,7 +3,7 @@ import { defaultExecute, type Execute } from "./db";
 import { evidenceUrl } from "./evidence-url";
 import { searchSpec, type SpecSearchResult } from "./spec-search";
 import { loadLatestVerificationSpec } from "./spec-verification";
-import { stripScenarioRefs } from "./release-notes-enhance";
+import { stripScenarioRefs } from "./change-copy";
 import type { OutputLanguage } from "./analysis-language";
 import { hasCjk } from "./text-script";
 import type { Evidence } from "./types";

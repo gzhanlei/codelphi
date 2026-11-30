@@ -35,10 +35,24 @@ function ReportRow({ report, locale }: { report: FeedbackReport; locale: "zh-CN"
       <td>{report.organizationName}</td>
       <td>{report.reporterName ?? pick(locale, L.systemSource)}</td>
       <td><code>{report.revision.slice(0, 7)}</code></td>
-      <td><span className="feedback-error">{report.errorMessage}</span>{report.architectureError ? <small className="feedback-error">{report.architectureError}</small> : null}</td>
+      <td>
+        <span className="feedback-error">{report.errorMessage}</span>
+        {report.architectureError ? <small className="feedback-error">{report.architectureError}</small> : null}
+        <details>
+          <summary style={{ cursor: "pointer" }}>{pick(locale, L.evidenceDetails)}</summary>
+          <dl>
+            <div><dt>{pick(locale, L.detailReportId)}</dt><dd>{report.id}</dd></div>
+            <div><dt>{pick(locale, L.detailKind)}</dt><dd>{report.kind}</dd></div>
+            <div><dt>{pick(locale, L.tableRevision)}</dt><dd><code>{report.revision}</code></dd></div>
+            {report.analysisRunId !== null ? <div><dt>{pick(locale, L.detailAnalysisRun)}</dt><dd>#{report.analysisRunId}</dd></div> : null}
+            {report.verdictReason ? <div><dt>{pick(locale, L.detailVerdictReason)}</dt><dd>{report.verdictReason}</dd></div> : null}
+            {report.submissionError ? <div><dt>{pick(locale, L.detailSubmissionError)}</dt><dd className="feedback-error">{report.submissionError}</dd></div> : null}
+          </dl>
+        </details>
+      </td>
       <VerdictCell report={report} locale={locale} />
       <td>{report.status === "submitted" ? pick(locale, L.statusSubmitted) : report.status === "failed" ? pick(locale, L.statusFailed) : pick(locale, L.statusPending)}</td>
-      <td><FeedbackIssueButton id={report.id} issueUrl={report.githubIssueUrl} status={report.status} /></td>
+      <td><FeedbackIssueButton id={report.id} issueUrl={report.githubIssueUrl} status={report.status} locale={locale} /></td>
     </tr>
   );
 }
@@ -84,7 +98,7 @@ export default async function FeedbackAdminPage() {
         <details>
           <summary style={{ cursor: "pointer" }}><strong>{pick(locale, L.sectionAutoHandled)}（{autoHandled.length}）</strong></summary>
           <p className="overview-note">{pick(locale, L.autoHandledNote)}</p>
-          {autoHandled.length === 0 ? <p className="overview-note">{pick(locale, L.emptyNeedsHuman)}</p> : (
+          {autoHandled.length === 0 ? <p className="overview-note">{pick(locale, L.emptyAutoHandled)}</p> : (
             <table className="scenario-table">
               <TableHead locale={locale} />
               <tbody>{autoHandled.map((report) => <ReportRow report={report} locale={locale} key={report.id} />)}</tbody>

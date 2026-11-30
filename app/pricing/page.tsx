@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: pick(locale, PRICING_PAGE.title) };
 }
 
-/** 定价页（M4-T2）：价格由 BILLING_PLAN_PRICES 配置驱动——M2 校准前不配置即显示「定价校准中」，不对外承诺。 */
+/** 定价页：仅展示服务端当前配置的可售商品；SAU 口径与 lib/billing/constants.ts 的标准分析一致。 */
 export default async function PricingPage() {
   const user = await getSessionUser();
   const locale = await resolveUiLocale();
@@ -27,7 +27,8 @@ export default async function PricingPage() {
         <div><span className="eyebrow">PRICING</span><h1>{pick(locale, L.title)}</h1><p>{pick(locale, L.headingBody)}</p></div>
       </div>
       <PricingPanel locale={locale} />
-      <p className="sidebar-note">{pick(locale, L.calibrationNote)}</p>
+      <p className="sidebar-note">{pick(locale, L.sauNote)}</p>
+      <p className="sidebar-note">{pick(locale, L.offerNote)}</p>
       <p><Link href="/terms" className="text-button">{pick(locale, L.termsLink)}</Link></p>
       {!user ? <p><Link href="/" className="text-button">{pick(locale, L.backToOverview)}</Link></p> : null}
     </>

@@ -1,5 +1,7 @@
 # 立项：产品行为地图（Product Map）
 
+> 2026-11-30 状态补充：发布稿及其公开 Changelog 已下线；文中相关段落仅作历史设计记录，不代表当前能力。
+
 > 日期：2026-11-11
 > 来源：Specsight demo 产品 map 走查（specsight.app demo 空间，2026-11-11）+ 用户裁决「这个 product map 很有用，立项出方案」
 > 定位：`docs/specsight-gap-improvement-plan.md` B3 的产品级延伸（下称 B3.2）；**不是新能力，是已有原料的产品级合成**

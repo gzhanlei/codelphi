@@ -6,6 +6,7 @@ import { errorMessage } from "@/lib/error-message";
 import { pick, type LocaleEntry, type UiLocale } from "@/lib/ui-locale";
 import { PRODUCT_MEMBERS } from "@/lib/ui-strings/workspace";
 import { cancelInvitation, inviteMember, removeMember, type InvitationEntry, type MemberEntry } from "@/lib/product-client";
+import { ProductInviteResult } from "./product-invite-result";
 
 const roleLabels: Record<string, LocaleEntry> = {
   owner: PRODUCT_MEMBERS.roleOwner,
@@ -57,6 +58,7 @@ export function ProductMembersSettings({ slug, organizationMembers, productMembe
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [inviteLink, setInviteLink] = useState<{ url: string; emailSent: boolean } | null>(null);
 
   const reload = (message: string) => {
     setNotice(message);
@@ -72,12 +74,14 @@ export function ProductMembersSettings({ slug, organizationMembers, productMembe
     setPending(true);
     setError("");
     setNotice("");
+    setInviteLink(null);
     try {
       const result = await inviteMember(slug, { email: trimmed, role });
       if (result.status === "member_added") {
         setNotice(pick(locale, L.memberAddedNotice));
       } else {
-        setNotice(`${pick(locale, L.invitedPrefix)}${result.inviteUrl ?? ""}${result.emailSent ? pick(locale, L.invitedEmailSent) : pick(locale, L.invitedEmailFallback)}`);
+        setNotice(pick(locale, L.invitedPrefix));
+        setInviteLink(result.inviteUrl ? { url: result.inviteUrl, emailSent: Boolean(result.emailSent) } : null);
       }
       setEmail("");
       router.refresh();
@@ -139,12 +143,13 @@ export function ProductMembersSettings({ slug, organizationMembers, productMembe
         <form className="notification-form" onSubmit={(event) => { event.preventDefault(); void invite(); }}>
           <input aria-label={pick(locale, L.emailAria)} type="email" required placeholder="partner@example.com" value={email} onChange={(event) => setEmail(event.target.value)} />
           <select aria-label={pick(locale, L.roleAria)} value={role} onChange={(event) => setRole(event.target.value)}>
-            <option value="editor">editor</option>
-            <option value="viewer">viewer</option>
+            <option value="editor">{pick(locale, roleLabels.editor)}</option>
+            <option value="viewer">{pick(locale, roleLabels.viewer)}</option>
           </select>
           <button className="secondary-button" type="submit" disabled={pending}>{pending ? pick(locale, L.inviting) : pick(locale, L.inviteButton)}</button>
         </form>
       ) : null}
+      {inviteLink ? <ProductInviteResult url={inviteLink.url} emailSent={inviteLink.emailSent} locale={locale} /> : null}
       {error ? <p className="description-dialog-error" role="alert">{error}</p> : null}
       {notice && !error ? <p className="form-success" role="status">{notice}</p> : null}
     </section>

@@ -227,7 +227,7 @@ const BUILD_FILE = [
 
 /**
  * 以 build、compile 这类词开头的脚本：buildAndroidRelease.sh、build.py、compile-bundle.js。
- * release、publish、package 只在 shell 脚本上算：lib/release-notes.ts、release_channel.rb 是产品代码。
+ * release、publish、package 只在 shell 脚本上算：lib/release-change-projection.ts、release_channel.rb 是产品代码。
  */
 const BUILD_SCRIPT = /^(?:build|compile|bundle|dist)(?:[-_.]|[A-Z0-9]|$)/;
 const BUILD_SHELL_SCRIPT = /^(?:release|publish|pack|package)(?:[-_.]|[A-Z0-9]|$)/;

@@ -20,7 +20,7 @@ describe("workspace output language settings", () => {
     const html = renderToStaticMarkup(createElement(WorkspaceOutputLanguageSettings, { canEdit: true, current: "zh-CN", locale: "en" }));
     expect(html).toContain("Default output language for new repositories");
     expect(html).not.toContain("新仓库默认输出语言");
-    expect(html).toContain("Feature specs, scenarios and release notes will be generated in Simplified Chinese");
+    expect(html).toContain("Feature specs, scenarios and change summaries will be generated in Simplified Chinese");
   });
 
   it("hides the panel from viewers", () => {

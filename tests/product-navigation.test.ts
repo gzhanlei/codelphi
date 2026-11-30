@@ -1,8 +1,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
-import { ProductTabs, ProductView, RepositoryLink } from "../components/product-navigation";
+import { describe, expect, it, vi } from "vitest";
+import { ProductTabs, ProductView, RepositoryLink, RunStatus } from "../components/product-navigation";
 import { buildProductOverview } from "../lib/product-overview";
+
+vi.mock("../components/analysis-status-refresh", () => ({ AnalysisStatusRefresh: () => null }));
 
 describe("repository links", () => {
   it("renders the provider repository URL and default branch", () => {
@@ -16,6 +18,15 @@ describe("repository links", () => {
     expect(renderToStaticMarkup(createElement(RepositoryLink, { repository: { owner: "gzhanlei", name: "codelphi", defaultBranch: "main" } }))).toContain("https://github.com/gzhanlei/codelphi");
     expect(renderToStaticMarkup(createElement(RepositoryLink, {}))).toBe("");
     expect(() => renderToStaticMarkup(createElement(RepositoryLink, { repository: { provider: "", owner: "gzhanlei", name: "codelphi", defaultBranch: "main" } }))).toThrow();
+  });
+});
+
+describe("run status", () => {
+  it("uses the shared localized run-status projection", () => {
+    const html = renderToStaticMarkup(createElement(RunStatus, { run: { status: "succeeded" }, locale: "en" }));
+    expect(html).toContain('class="run-status succeeded"');
+    expect(html).toContain("<span>Latest analysis succeeded</span>");
+    expect(html).not.toContain("Latest analysis: Latest analysis");
   });
 });
 
@@ -50,6 +61,13 @@ describe("product tabs", () => {
     expect(bare).toContain('href="/products/default/codelphi?view=journeys"');
     expect(bare).toContain("使用场景</a>");
     expect(renderToStaticMarkup(createElement(ProductTabs, { ...base, view: "journeys", locale: "en" }))).toContain("Use cases");
+  });
+
+  it("does not expose the retired release-notes tab", () => {
+    const html = renderToStaticMarkup(createElement(ProductTabs, { ...base, view: "changes" }));
+    expect(html).not.toContain("?view=notes");
+    expect(html).not.toContain("发布稿");
+    expect(html).toContain("?view=changes");
   });
 
   it("dispatches the journeys view to the use cases view with its honest empty state", () => {

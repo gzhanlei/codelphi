@@ -15,7 +15,6 @@ const details = {
   product: { id: 3, slug: "chandler", name: "Chandler", description: "test", descriptionSource: "manual", descriptionEvidence: null },
   repository: { owner: "gzhanlei", name: "workmembership", defaultBranch: "main" },
   latestRun: { status: "failed", errorMessage: "No architecture components detected" },
-  latestReleaseNote: null,
   features: [],
   scenarios: [],
   releases: [{ id: 8, title: "v1", summary: "", sha: "abcdef1234567890", url: "", committedAt: new Date(), specVersionId: 8 }],
@@ -40,17 +39,17 @@ describe("feedback button labels", () => {
     expect(analysisFeedbackLabel(false, "done")).toBe("已提交反馈");
   });
 
-  it("shows GitHub submission states", () => {
-    expect(issueActionLabel(false, "new")).toBe("提交到 GitHub");
-    expect(issueActionLabel(true, "new")).toBe("提交中…");
-    expect(issueActionLabel(false, "failed")).toBe("重试提交");
+  it("shows GitHub issue creation states", () => {
+    expect(issueActionLabel(false, "new")).toBe("创建 GitHub Issue");
+    expect(issueActionLabel(true, "new")).toBe("创建中…");
+    expect(issueActionLabel(false, "failed")).toBe("重试创建 Issue");
   });
 });
 
 describe("feedback button rendering", () => {
   it("renders the failure feedback and GitHub actions", () => {
     expect(renderToStaticMarkup(createElement(AnalysisFeedbackButton, { slug: "tingfeng" }))).toContain("提交反馈");
-    expect(renderToStaticMarkup(createElement(FeedbackIssueButton, { id: 42, issueUrl: null, status: "new" }))).toContain("提交到 GitHub");
+    expect(renderToStaticMarkup(createElement(FeedbackIssueButton, { id: 42, issueUrl: null, status: "new" }))).toContain("创建 GitHub Issue");
     expect(renderToStaticMarkup(createElement(FeedbackIssueButton, { id: 42, issueUrl: "https://github.com/gzhanlei/codelphi/issues/42", status: "submitted" }))).toContain("查看 Issue");
   });
 });

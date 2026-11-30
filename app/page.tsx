@@ -46,26 +46,32 @@ export default async function DashboardPage() {
   const releases = releaseRows as DashboardRelease[];
   const featureTotal = products.reduce((sum, product) => sum + Number(product.featureCount), 0);
   const releaseTotal = products.reduce((sum, product) => sum + Number(product.releaseCount), 0);
+  const isEmpty = products.length === 0;
+  const canAddProduct = organization.role !== "viewer";
+  const stats = (
+    <section className={`stats-grid${isEmpty ? " stats-grid-secondary" : ""}`} aria-label={pick(locale, DASHBOARD.statsAria)}>
+      <div className="stat-card"><span>{pick(locale, DASHBOARD.statProducts)}</span><strong>{products.length}</strong><small>{pick(locale, DASHBOARD.statProductsUnit)}</small></div>
+      <div className="stat-card"><span>{pick(locale, DASHBOARD.statFeatures)}</span><strong>{featureTotal}</strong><small>{pick(locale, DASHBOARD.statFeaturesUnit)}</small></div>
+      <div className="stat-card"><span>{pick(locale, DASHBOARD.statReleases)}</span><strong>{releaseTotal}</strong><small>{pick(locale, DASHBOARD.statReleasesUnit)}</small></div>
+    </section>
+  );
 
   return (
-    <AppShell user={user} organizationName={organization.name}>
+    <AppShell user={user} organization={organization} organizationName={organization.name}>
       <div className="page-heading">
         <div><span className="eyebrow">YOUR PRODUCT PULSE</span><h1>{pick(locale, DASHBOARD.heading)}</h1><p>{pick(locale, DASHBOARD.subheading)}</p></div>
-        <div className="page-actions"><span className="date-chip">{formatDateIn(locale, new Date(), { month: "long", day: "numeric", weekday: "short" })}</span><Link href="/products/new" className="primary-button">{pick(locale, DASHBOARD.addProduct)}</Link></div>
+        <div className="page-actions"><span className="date-chip">{formatDateIn(locale, new Date(), { month: "long", day: "numeric", weekday: "short" })}</span>{canAddProduct ? <Link href="/products/new" className="primary-button">{pick(locale, DASHBOARD.addProduct)}</Link> : null}</div>
       </div>
-      <section className="stats-grid" aria-label={pick(locale, DASHBOARD.statsAria)}>
-        <div className="stat-card"><span>{pick(locale, DASHBOARD.statProducts)}</span><strong>{products.length}</strong><small>{pick(locale, DASHBOARD.statProductsUnit)}</small></div>
-        <div className="stat-card"><span>{pick(locale, DASHBOARD.statFeatures)}</span><strong>{featureTotal}</strong><small>{pick(locale, DASHBOARD.statFeaturesUnit)}</small></div>
-        <div className="stat-card"><span>{pick(locale, DASHBOARD.statReleases)}</span><strong>{releaseTotal}</strong><small>{pick(locale, DASHBOARD.statReleasesUnit)}</small></div>
-      </section>
+      {!isEmpty ? stats : null}
       <section className="section-block">
         <div className="section-heading"><h2>{pick(locale, DASHBOARD.sectionProducts)}</h2><span>{products.length}{pick(locale, DASHBOARD.sectionProductsCount)}</span></div>
-        <ProductGrid products={products} locale={locale} />
+        <ProductGrid products={products} locale={locale} canAddProduct={canAddProduct} />
       </section>
       <section className="section-block">
         <div className="section-heading"><h2>{pick(locale, DASHBOARD.sectionChanges)}</h2><span>{pick(locale, DASHBOARD.sectionChangesNote)}</span></div>
         <ReleaseTimeline releases={releases} locale={locale} />
       </section>
+      {isEmpty ? stats : null}
     </AppShell>
   );
 }

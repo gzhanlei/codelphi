@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { submitGithubIssue } from "../lib/feedback-client";
+import { pick, type UiLocale } from "../lib/ui-locale";
+import { ADMIN_FEEDBACK } from "../lib/ui-strings/admin";
 
-export function issueActionLabel(pending: boolean, status: string) {
-  if (pending) return "提交中…";
-  if (status === "failed") return "重试提交";
-  return "提交到 GitHub";
+export function issueActionLabel(pending: boolean, status: string, locale: UiLocale = "zh-CN") {
+  if (pending) return pick(locale, ADMIN_FEEDBACK.issueCreating);
+  if (status === "failed") return pick(locale, ADMIN_FEEDBACK.issueRetry);
+  return pick(locale, ADMIN_FEEDBACK.issueCreate);
 }
 
 interface IssueControls {
@@ -31,13 +33,13 @@ export async function handleGithubIssue(id: number, controls: IssueControls) {
   }
 }
 
-export function FeedbackIssueButton({ id, issueUrl: initialIssueUrl, status: initialStatus }: { id: number; issueUrl: string | null; status: string }) {
+export function FeedbackIssueButton({ id, issueUrl: initialIssueUrl, status: initialStatus, locale = "zh-CN" }: { id: number; issueUrl: string | null; status: string; locale?: UiLocale }) {
   const [issueUrl, setIssueUrl] = useState(initialIssueUrl);
   const [status, setStatus] = useState(initialStatus);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const submit = () => handleGithubIssue(id, { setPending, setError, setIssueUrl, setStatus });
 
-  if (issueUrl) return <a href={issueUrl} target="_blank" rel="noreferrer">查看 Issue ↗</a>;
-  return <span><button className="secondary-button" type="button" onClick={submit} disabled={pending}>{issueActionLabel(pending, status)}</button>{error ? <small className="error-text">{error}</small> : null}</span>;
+  if (issueUrl) return <a href={issueUrl} target="_blank" rel="noreferrer">{pick(locale, ADMIN_FEEDBACK.issueView)}</a>;
+  return <span><button className="secondary-button" type="button" onClick={submit} disabled={pending}>{issueActionLabel(pending, status, locale)}</button>{error ? <small role="alert" className="error-text">{error}</small> : null}</span>;
 }

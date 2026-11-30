@@ -41,9 +41,7 @@ function connectionWithCount(count: number) {
       if (sql.includes("analysis_run_id AS analysisRunId")) return [[{ id: 10, analysisRunId: run.id }]];
       if (sql.includes("SELECT id FROM releases")) return [[{ id: 10 }]];
       if (sql.includes("SELECT COUNT(*)")) return [[{ count }]];
-      // 自动发布稿草稿（ensureAutoReleaseNoteDraft）：无 Highlight 变化 → 无草稿，不追加调用
       if (sql.includes("FROM spec_changes c")) return [[]];
-      if (sql.includes("FROM release_notes WHERE release_id")) return [[]];
       return [{}];
     }),
   } as unknown as PoolConnection;
@@ -94,8 +92,7 @@ describe("analysis persistence guards", () => {
         if (sql.includes("SELECT id FROM releases")) return [[{ id: 10 }]];
         if (sql.includes("SELECT COUNT(*)")) return [[{ count: 0 }]];
         if (sql.includes("FROM spec_changes c")) return [[]];
-        if (sql.includes("FROM release_notes WHERE release_id")) return [[]];
-        return [{}];
+          return [{}];
       }),
     } as unknown as PoolConnection;
     const { projections } = await upsertRelease(connection, run, result, change, null, specChanges);

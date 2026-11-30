@@ -13,8 +13,8 @@ const releases: ReleaseRow[] = [
   { id: 8, title: "v8", summary: "八", sha: "def5678", url: "https://github.com/o/r/commit/def5678", committedAt: new Date("2026-11-08T00:00:00Z"), specVersionId: 45 },
 ];
 const behaviorChanges: BehaviorChangeRow[] = [
-  { id: 101, releaseId: 7, kind: "changed", entityType: "scenario", featureName: "登录", scenarioReference: "HP-1", summary: "七", before: null, after: null },
-  { id: 102, releaseId: 8, kind: "changed", entityType: "scenario", featureName: "登录", scenarioReference: "HP-2", summary: "八", before: null, after: null },
+  { id: 101, releaseId: 7, kind: "changed", entityType: "scenario", featureName: "登录", scenarioReference: "HP-1", summary: "七", highlightType: "Security", before: null, after: null },
+  { id: 102, releaseId: 8, kind: "changed", entityType: "scenario", featureName: "登录", scenarioReference: "HP-2", summary: "八", highlightType: "News", before: null, after: null },
 ];
 const changes: ChangeRow[] = [
   { id: 201, releaseId: 7, featureName: "登录", kind: "changed", description: "七", userImpact: "", evidence: [] },
@@ -57,5 +57,58 @@ describe("product changes data partitioning", () => {
     expect((second.foldedChanges as FoldedBehaviorChangeRow[]).map((change) => change.id)).toEqual([-2]);
     expect((first.tasks as RegressionTaskView[]).map((task) => task.taskId)).toEqual([301]);
     expect((second.tasks as RegressionTaskView[]).map((task) => task.taskId)).toEqual([302]);
+    expect(first.defaultOpen).toBe(true);
+    expect(second.defaultOpen).toBe(false);
+  });
+
+  it("shows counts for loaded releases only and defaults to highlighted releases", () => {
+    const html = renderToStaticMarkup(createElement(ProductChanges, {
+      slug: "codelphi",
+      releases,
+      changes,
+      behaviorChanges: [{ ...behaviorChanges[0], highlightType: "Security" }, { ...behaviorChanges[1], highlightType: null }],
+      regressionTasks: [{ ...regressionTasks[0], status: "passed" }, { ...regressionTasks[1], status: "failed" }],
+      releaseTotal: 9,
+      locale: "en",
+    }));
+
+    expect(releaseCard).toHaveBeenCalledTimes(1);
+    expect(releaseCard.mock.calls[0][0].release).toMatchObject({ id: 7 });
+    expect(html).toContain("Highlights<span>1</span>");
+    expect(html).toContain("All<span>2</span>");
+    expect(html).toContain("Needs regression<span>1</span>");
+    expect(html).toContain("Counts cover 2 loaded releases only");
+    expect(html).toContain("Load more (7 remaining)");
+  });
+
+  it("keeps Show all and Load more available when the active filter is empty", () => {
+    const html = renderToStaticMarkup(createElement(ProductChanges, {
+      slug: "codelphi",
+      releases,
+      changes,
+      behaviorChanges: behaviorChanges.map((change) => ({ ...change, highlightType: null })),
+      regressionTasks,
+      releaseTotal: 5,
+      locale: "en",
+    }));
+
+    expect(releaseCard).not.toHaveBeenCalled();
+    expect(html).toContain("No releases match this filter");
+    expect(html).toContain("Show all");
+    expect(html).toContain("Load more (3 remaining)");
+  });
+
+  it("does not render retired release-notes controls", () => {
+    const html = renderToStaticMarkup(createElement(ProductChanges, {
+      slug: "codelphi",
+      releases,
+      changes,
+      behaviorChanges,
+      regressionTasks,
+      releaseTotal: 2,
+    }));
+
+    expect(html).not.toContain("release-notes");
+    expect(html).not.toContain("发布稿");
   });
 });

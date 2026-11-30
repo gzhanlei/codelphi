@@ -7,6 +7,7 @@ import { buildBusinessDomainCards } from "./business-domains";
 import { buildProductPresentationView, type ProductPresentationRow, type ProductPresentationView } from "./product-presentation";
 import type { RegressionTaskView } from "./regression-task-view";
 import { featureHref } from "./spec-editor-ui";
+import { projectRunStatus } from "./run-status-view";
 import type { BehaviorChangeRow, ChangeRow, FeatureRow, ReleaseRow, ScenarioRow } from "./types";
 
 interface ProductOverviewInput {
@@ -30,9 +31,6 @@ interface ProductOverviewInput {
   /** 回归任务（任务入口判断最新发布是否有回归建议）。 */
   regressionTasks?: RegressionTaskView[];
   latestRun?: { status: string; errorMessage?: string };
-  latestReleaseNote?: { status: string; releaseId: number; publishedAt: Date | string | null; blocks: number } | null;
-  /** 发布稿映射（总览时间线的状态徽章用）。 */
-  releaseNotes?: Array<{ releaseId: number; status: string; headline: string | null }>;
   /** 覆盖率回执仅用于内部分析诊断，不在总览展示。 */
   coverage?: { coverageRatio: number; implFilesAssembled: number; implFilesTotal: number; partitionsCapped: boolean } | null;
   /** 产品理解层（migration 083）：能力归纳与典型使用场景的落库行；没有或读取失败时为空。 */
@@ -59,6 +57,7 @@ export interface OverviewCapabilityCard {
 }
 
 /** 总览只放「一句话讲完」的典型场景，完整步骤在使用场景视图。 */
+const CAPABILITY_HIGHLIGHTS = 6;
 const JOURNEY_HIGHLIGHTS = 3;
 
 export interface JourneyHighlight {
@@ -72,14 +71,7 @@ export interface JourneyHighlight {
 }
 
 function analysisLabel(status: string | undefined, locale: UiLocale = "zh-CN") {
-  if (!status) return pick(locale, OVERVIEW_DATA.analysisNone);
-  const label = {
-    succeeded: OVERVIEW_DATA.analysisSucceeded,
-    failed: OVERVIEW_DATA.analysisFailed,
-    running: OVERVIEW_DATA.analysisRunning,
-    queued: OVERVIEW_DATA.analysisQueued,
-  }[status];
-  return label === undefined ? `${pick(locale, OVERVIEW_DATA.analysisStatus)}${status}` : pick(locale, label);
+  return projectRunStatus(status, locale).label;
 }
 
 function specLabel(specVersionId: number | null, sha?: string, committedAt?: Date, locale: UiLocale = "zh-CN") {
@@ -99,32 +91,6 @@ function compareCapabilities(a: { scenarioCount: number; name: string }, b: { sc
 }
 
 const changeKindPriority: Record<string, number> = { added: 0, removed: 1, changed: 2 };
-
-/**
- * BM-6/B2 口径：场景级变化的对侧证据全部为测试/文档（无实现代码）时，只在
- * 「全部前后差异」（发布变化视图）展示，不进总览影响投影与发布稿功能勾选计数；
- * 发布时间线的 changeStats 保持全量口径（两处数字差由「测试佐证」徽标解释）。
- */
-function changeIsTestOnly(change: BehaviorChangeRow): boolean {
-  if (change.entityType !== "scenario") return false;
-  const side = change.kind === "removed" ? change.before : change.after;
-  return isTestOnlyEvidence(side);
-}
-
-/** 总览 02 面板的按功能聚合视图：大发布逐条列出会淹没在场景编号里，先给功能级摘要。 */
-function groupChangesByFeature(changes: Array<{ kind: string; featureName: string }>, locale: UiLocale = "zh-CN") {
-  const groups = new Map<string, { featureName: string; added: number; removed: number; changed: number; uncertain: number }>();
-  for (const change of changes) {
-    const featureName = change.featureName || pick(locale, OVERVIEW_DATA.unknownFeature);
-    const group = groups.get(featureName) ?? { featureName, added: 0, removed: 0, changed: 0, uncertain: 0 };
-    if (change.kind === "added") group.added += 1;
-    else if (change.kind === "removed") group.removed += 1;
-    else if (change.kind === "uncertain") group.uncertain += 1;
-    else group.changed += 1;
-    groups.set(featureName, group);
-  }
-  return [...groups.values()].sort((a, b) => (b.added + b.removed + b.changed + b.uncertain) - (a.added + a.removed + a.changed + a.uncertain) || a.featureName.localeCompare(b.featureName));
-}
 
 export function changeGroupLabel(group: { added: number; removed: number; changed: number; uncertain: number }, locale: UiLocale = "zh-CN") {
   const parts = [];
@@ -198,8 +164,6 @@ export interface TimelineEntry {
   sha: string;
   url: string;
   firstLine: string;
-  noteStatus: string | null;
-  headline: string | null;
   dateLabel: string;
 }
 
@@ -219,10 +183,11 @@ function buildTaskEntries(input: ProductOverviewInput, latestRelease: ReleaseRow
   const hasFeatures = input.features.length > 0;
   const latestRegressionTasks = latestRelease ? (input.regressionTasks ?? []).some((task) => task.releaseId === latestRelease.id) : false;
   const changesHref = latestRelease ? `${input.productBase}?view=changes#release-${latestRelease.id}` : null;
+  const regressionHref = latestRelease ? `${input.productBase}?view=changes#regression-${latestRelease.id}` : null;
   return [
     { key: "capability", question: pick(locale, OVERVIEW_DATA.taskCapabilityQuestion), href: hasFeatures ? `${input.productBase}?view=spec` : null, disabledReason: hasFeatures ? null : pick(locale, OVERVIEW_DATA.taskDisabledNoSpec) },
     { key: "release-impact", question: pick(locale, OVERVIEW_DATA.taskReleaseImpactQuestion), href: changesHref, disabledReason: latestRelease ? null : pick(locale, OVERVIEW_DATA.taskDisabledNoRelease) },
-    { key: "regression", question: pick(locale, OVERVIEW_DATA.taskRegressionQuestion), href: latestRegressionTasks ? changesHref : null, disabledReason: latestRelease ? (latestRegressionTasks ? null : pick(locale, OVERVIEW_DATA.taskDisabledNoRegression)) : pick(locale, OVERVIEW_DATA.taskDisabledNoRelease) },
+    { key: "regression", question: pick(locale, OVERVIEW_DATA.taskRegressionQuestion), href: latestRegressionTasks ? regressionHref : null, disabledReason: latestRelease ? (latestRegressionTasks ? null : pick(locale, OVERVIEW_DATA.taskDisabledNoRegression)) : pick(locale, OVERVIEW_DATA.taskDisabledNoRelease) },
     { key: "traceable-changes", question: pick(locale, OVERVIEW_DATA.taskTraceableQuestion), href: input.releases.length > 0 ? `${input.productBase}?view=changes` : null, disabledReason: input.releases.length > 0 ? null : pick(locale, OVERVIEW_DATA.taskDisabledNoRelease) },
   ];
 }
@@ -240,12 +205,8 @@ export function buildProductOverview(input: ProductOverviewInput, locale: "zh-CN
     changed: latestChanges.filter((change) => change.kind !== "added" && change.kind !== "removed" && change.kind !== "uncertain").length,
     uncertain: latestChanges.filter((change) => change.kind === "uncertain").length,
   };
-  // BM-6/B2：发布稿勾选与影响投影用实现证据口径；changeStats/发布变化视图保持全量。
-  const userVisibleChanges = latestChanges.filter((change) => !changeIsTestOnly(change));
-  const changeGroups = groupChangesByFeature(userVisibleChanges, locale);
   const changedReleaseIds = changedReleaseIdsOf(input);
   const entries: TimelineEntry[] = input.releases.map((release) => {
-    const note = input.releaseNotes?.find((candidate) => candidate.releaseId === release.id);
     const flat = release.summary.replace(/\s*\n\s*/g, " ").trim();
     const sentenceEnd = flat.search(/[。；！？]/);
     const firstLine = sentenceEnd > 0 ? flat.slice(0, sentenceEnd + 1) : flat;
@@ -256,8 +217,6 @@ export function buildProductOverview(input: ProductOverviewInput, locale: "zh-CN
       sha: release.sha,
       url: release.url,
       firstLine: firstLine.length > 80 ? `${firstLine.slice(0, 80)}…` : firstLine,
-      noteStatus: note?.status ?? null,
-      headline: note?.headline ?? null,
       dateLabel: formatDateIn(locale, release.committedAt, { month: "long", day: "numeric" }),
     };
   });
@@ -328,6 +287,12 @@ export function buildProductOverview(input: ProductOverviewInput, locale: "zh-CN
       featureCount: journey.featureCount,
       href: journey.href,
     }));
+  // 来源选择完成后再统一裁剪：人工业务域、AI 分组和平铺功能共用同一展示上限。
+  const selectedCapabilities: OverviewCapabilityCard[] = businessDomains.length > 0
+    ? businessDomains
+    : aiCapabilities.length > 0
+      ? aiCapabilities
+      : input.features.map(capabilityCard).sort(compareCapabilities);
 
   return {
     focus: buildProductFocus(input),
@@ -342,18 +307,16 @@ export function buildProductOverview(input: ProductOverviewInput, locale: "zh-CN
     headlineEvidence: evidenceItems(input.product.descriptionEvidence),
     freshness: specLabel(specVersionId, revision, latestRelease?.committedAt, locale),
     analysisLabel: analysisLabel(input.latestRun ? input.latestRun.status : undefined, locale),
-    capabilities: businessDomains.length > 0 ? businessDomains : aiCapabilities.length > 0 ? aiCapabilities : input.features.map(capabilityCard).sort(compareCapabilities).slice(0, 6),
+    capabilities: selectedCapabilities.slice(0, CAPABILITY_HIGHLIGHTS),
+    capabilityTotal: selectedCapabilities.length,
     questionCapabilities: input.features.filter((feature) => !parentIdSet.has(feature.id)).map(capabilityCard).filter((card) => card.scenarioCount > 0).sort(compareCapabilities),
     changes: [...latestChanges]
       .sort((a, b) => (changeKindPriority[a.kind] ?? 9) - (changeKindPriority[b.kind] ?? 9) || a.id - b.id)
       .slice(0, 3),
     changeStats,
-    changeGroups,
     userImpact,
     taskEntries: buildTaskEntries(input, latestRelease, locale),
     latestRelease,
-    latestReleaseNote: input.latestReleaseNote ?? null,
-    noteByRelease: Object.fromEntries((input.releaseNotes ?? []).map((note) => [String(note.releaseId), { status: note.status, headline: note.headline }])),
     timelineGroups,
     trust: {
       featureCount: input.features.length,

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { OutputLanguage } from "./analysis-language";
 import type { Execute } from "./db";
-import type { CopyCompletion } from "./release-notes-enhance";
+import type { CopyCompletion } from "./change-copy";
 import { specFeatureKey, type SpecChange, type SpecFeature, type SpecScenario } from "./spec-diff";
 import type { Evidence } from "./types";
 

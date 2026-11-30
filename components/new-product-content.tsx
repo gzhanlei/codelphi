@@ -5,7 +5,7 @@ import type { OutputLanguage } from "@/lib/analysis-language";
 import { pick, type UiLocale } from "@/lib/ui-locale";
 import { NEW_PRODUCT as L } from "@/lib/ui-strings/dashboard";
 
-export function NewProductContent({ connections, hasServerToken, defaultOutputLanguage, locale = "zh-CN" }: { connections: Array<{ id: number; accountLogin: string }>; hasServerToken: boolean; defaultOutputLanguage?: OutputLanguage; locale?: UiLocale }) {
+export function NewProductContent({ connections, hasServerToken, defaultOutputLanguage, modelConfigured = true, locale = "zh-CN" }: { connections: Array<{ id: number; accountLogin: string }>; hasServerToken: boolean; defaultOutputLanguage?: OutputLanguage; modelConfigured?: boolean; locale?: UiLocale }) {
   if (!hasProductCredentials(connections, hasServerToken)) {
     return (
       <section className="integration-card credentials-required">
@@ -16,5 +16,5 @@ export function NewProductContent({ connections, hasServerToken, defaultOutputLa
       </section>
     );
   }
-  return <NewProductForm connections={connections} hasServerToken={hasServerToken} defaultOutputLanguage={defaultOutputLanguage} locale={locale} />;
+  return <NewProductForm connections={connections} hasServerToken={hasServerToken} defaultOutputLanguage={defaultOutputLanguage} modelConfigured={modelConfigured} locale={locale} />;
 }

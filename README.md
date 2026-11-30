@@ -134,7 +134,7 @@ The full analysis pipeline is documented in [docs/analysis-pipeline.md](docs/ana
 
 ## Connect AI coding assistants (MCP)
 
-CoDelphi exposes 13 MCP tools (12 read-only + 1 feedback channel) for AI coding assistants across the development cycle: before editing, `lookup_by_files` finds which features/scenarios cite the files you plan to touch; `search_scenarios` retrieves behavior contracts with source evidence; after a push, `list_releases` / `get_release` verify what actually changed; `send_feedback` reports ledger/code mismatches to an AI adjudication pipeline.
+CoDelphi exposes 16 MCP tools (15 read-only + 1 feedback channel) for AI coding assistants across the development cycle: before editing, `lookup_by_files` finds which features/scenarios cite the files you plan to touch; `ask_behavior` and `search_scenarios` retrieve behavior contracts with source evidence; after a push, `wait_for_release` / `reconcile_release` verify what actually changed; `send_feedback` reports ledger/code mismatches to an AI adjudication pipeline.
 
 1. Create an org-level read-only key under "MCP key management" in codelphi.com settings — the wizard emits a ready-made `mcpServers` config; the public page <https://codelphi.com/mcp> has the full guide (MCP auto-discovery and OAuth dynamic registration supported).
 2. Paste that config into your AI coding assistant.
@@ -142,7 +142,7 @@ CoDelphi exposes 13 MCP tools (12 read-only + 1 feedback channel) for AI coding 
 
 ## Data and security boundaries
 
-- Only the Chandler `sub`, email, display name and avatar are stored — never Chandler passwords or OAuth tokens. Sessions last 7 days.
+- Only the Chandler `sub`, email, display name and avatar are stored as profile data — never Chandler passwords. Chandler access/refresh tokens used by payment flows are stored encrypted. Sessions last 7 days.
 - The AI may only cite code or diff files read in the run; code is sent only to the configured AI gateway.
 - A workspace can configure a model of its own (service address, API key, model name) on the settings page. Server-side analysis and the site's AI features then call that model with that workspace's key, which is stored encrypted and never shown again; the code needed for an analysis goes to the address the workspace chose. CoDelphi does not pay model costs for its users: without a model of its own a workspace gets no server-side analysis, and the site's AI features are unavailable or say that they ran without AI.
 - GitHub access prefers per-repo GitHub App installation tokens; a server-wide PAT is a compatibility fallback only.
