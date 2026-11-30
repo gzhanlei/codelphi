@@ -79,7 +79,8 @@ describe("analysis persistence guards", () => {
     const connection = connectionWithCount(1);
     const { projections } = await upsertRelease(connection, run, result, change, null, specChanges);
     expect(projections).toEqual([]);
-    expect(connection.execute).toHaveBeenCalledTimes(7);
+    // 回归任务生成停用（2026-11-30）：少一次 ensureRegressionTasks 的 execute
+    expect(connection.execute).toHaveBeenCalledTimes(6);
     expect(connection.execute).not.toHaveBeenCalledWith(expect.stringContaining("DELETE FROM changes WHERE release_id"), expect.anything());
     expect(connection.execute).not.toHaveBeenCalledWith(expect.stringContaining("INSERT INTO change_sources"), expect.anything());
   });
@@ -166,25 +167,13 @@ describe("analysis persistence guards", () => {
     expect(connection.execute).toHaveBeenCalledWith(expect.stringContaining("INSERT IGNORE INTO release_files"), [10, "lib/token.ts", 1]);
   });
 
-  it("generates scenario regression tasks inside the same transaction", async () => {
-    const connection = {
-      execute: vi.fn(async (sql: string) => {
-        if (sql.includes("SELECT id FROM releases")) return [[{ id: 10 }]];
-        if (sql.includes("SELECT COUNT(*)")) return [[{ count: 1 }]];
-        if (sql.includes("spec_version_id AS specVersionId")) return [[{ specVersionId: 44, repositoryId: 3 }]];
-        if (sql.includes("FROM spec_changes c")) return [[{ id: 101, entityType: "scenario", kind: "changed", featureKey: "login", featureName: "统一登录", scenarioReference: "HP-1", featureId: 11, scenarioId: 501 }]];
-        if (sql.includes("FROM release_files")) return [[{ path: "components/login.tsx" }]];
-        if (sql.includes("spec_file_index")) return [[]];
-        if (sql.includes("spec_scenarios ss ON ss.spec_feature_id")) return [[]];
-        if (sql.includes("FROM regression_tasks")) return [[]];
-        return [{}];
-      }),
-    } as unknown as PoolConnection;
-    await upsertRelease(connection, run, result, change);
-    expect(connection.execute).toHaveBeenCalledWith(expect.stringContaining("INSERT INTO regression_tasks"), [10, 501, null]);
-    expect(connection.execute).toHaveBeenCalledWith(expect.stringContaining("regression_task_sources"), expect.anything());
-    expect(connection.execute).toHaveBeenCalledWith(expect.stringContaining("regression_task_reasons"), expect.anything());
-  });
+  it("no longer generates scenario regression tasks (feature stopped 2026-11-30)", async () => {
+      await upsertRelease(connection, run, result, change, 12, specChanges);
+      expect(connection.execute).not.toHaveBeenCalledWith(
+        expect.stringContaining("INSERT IGNORE INTO regression_tasks"),
+        expect.anything(),
+      );
+    });
 
   it("clears verification only when regenerated content actually changed (P1 transitions 1/2)", async () => {
     const connection = { execute: vi.fn(async () => [{}]) } as unknown as PoolConnection;
