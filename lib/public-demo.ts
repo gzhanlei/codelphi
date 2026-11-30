@@ -13,7 +13,8 @@ export function createPublicDemoCache({ ttlMs = 300_000, now = Date.now }: { ttl
   const entries = new Map<string, PublicDemoCacheEntry>();
   return async function cached<T>(key: string, loader: () => Promise<T>): Promise<T> {
     const existing = entries.get(key);
-    if (existing?.pending) return existing.pending as Promise<T>;
+    // 只等冷启动的首次加载；后台刷新期间（旧值已在）继续返回旧值，不让读者等刷新
+    if (existing?.pending && existing.value === undefined) return existing.pending as Promise<T>;
     if (existing && existing.expiresAt !== undefined && existing.expiresAt > now()) return existing.value as T;
     // 有旧值：立即返回，后台刷新（刷新期间后续请求复用同一 pending，不重复触发加载）
     if (existing && existing.value !== undefined) {
