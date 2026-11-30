@@ -202,13 +202,42 @@ describe("analysis persistence guards", () => {
     expect(connection.execute).toHaveBeenCalledWith(expect.stringContaining("ON DUPLICATE KEY UPDATE analysis_run_id = VALUES(analysis_run_id), spec_version_id = VALUES(spec_version_id)"), expect.any(Array));
   });
 
+  it("resolves a valid generated parent and clears stale generated parents before each merge", async () => {
+    const ids: Record<string, number> = { Root: 1, Child: 2 };
+    const connection = { execute: vi.fn(async (sql: string, params: unknown[] = []) => sql.includes("INSERT INTO features") ? [{ insertId: ids[String(params[1])] }] : [{}]) } as unknown as PoolConnection;
+    const root = { name: "Root", summary: "Root", scenarios: [] };
+    const child = { name: "Child", summary: "Child", parentKey: "Root", scenarios: [] };
+    await upsertGeneratedSpec(connection, run, [root, child]);
+    expect(connection.execute).toHaveBeenCalledWith("UPDATE features SET parent_id = NULL WHERE product_id = ? AND source = 'generated' AND active = 1", [4]);
+    expect(connection.execute).toHaveBeenCalledWith("UPDATE features SET parent_id = ? WHERE id = ? AND active = 1 AND source = 'generated'", [1, 2]);
+
+    await upsertGeneratedSpec(connection, run, [root, { name: "Child", summary: "Child", scenarios: [] }]);
+    const assignments = (connection.execute as ReturnType<typeof vi.fn>).mock.calls.filter(([sql]) => String(sql).startsWith("UPDATE features SET parent_id = ? WHERE id = ?"));
+    expect(assignments).toHaveLength(1);
+  });
+
+  it("flattens generated parent cycles and deep chains without touching manual rows", async () => {
+    const ids: Record<string, number> = { A: 1, B: 2, Child: 3, Parent: 4, Root: 5, Manual: 6 };
+    const connection = { execute: vi.fn(async (sql: string, params: unknown[] = []) => sql.includes("INSERT INTO features") ? [{ insertId: ids[String(params[1])] }] : [{}]) } as unknown as PoolConnection;
+    await upsertGeneratedSpec(connection, run, [
+      { name: "A", summary: "A", parentKey: "B", scenarios: [] },
+      { name: "B", summary: "B", parentKey: "A", scenarios: [] },
+      { name: "Child", summary: "Child", parentKey: "Parent", scenarios: [] },
+      { name: "Parent", summary: "Parent", parentKey: "Root", scenarios: [] },
+      { name: "Root", summary: "Root", scenarios: [] },
+      { name: "Manual", summary: "Manual", parentKey: "Root", source: "manual" as const, scenarios: [] },
+    ]);
+    const assignments = (connection.execute as ReturnType<typeof vi.fn>).mock.calls.filter(([sql]) => String(sql).startsWith("UPDATE features SET parent_id = ? WHERE id = ?"));
+    expect(assignments).toEqual([]);
+  });
+
   it("retains generated parents that still have active children", async () => {
     const connection = { execute: vi.fn(async () => [{}]) } as unknown as PoolConnection;
     await upsertGeneratedSpec(connection, run, []);
     expect(connection.execute).toHaveBeenCalledWith(expect.stringContaining("LEFT JOIN features child ON child.parent_id = f.id AND child.active = 1"), [4]);
     expect(connection.execute).toHaveBeenCalledWith(expect.stringContaining("AND child.id IS NULL"), [4]);
-    // 空合并列表(极端情形)下没有任何重新激活 upsert:工作台全下线是诚实状态
-    expect(connection.execute).toHaveBeenCalledTimes(2);
+    // 空合并列表下没有任何重新激活 upsert；额外一条只清 generated 旧父级，不碰 manual。
+    expect(connection.execute).toHaveBeenCalledTimes(3);
   });
 
   it("reactivates carried features passed in the merged spec, not just AI output", async () => {

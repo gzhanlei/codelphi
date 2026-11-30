@@ -147,20 +147,27 @@ export async function upsertGeneratedSpec(connection: PoolConnection, run: RunCo
     const featureId = await upsertFeature(connection, run, feature, identities);
     featureIdsByName.set(specFeatureKeyOf(feature.name), featureId);
   }
-  // 能力域分组（parentKey = 父功能的 specFeatureKey）：全部行 upsert 完成后按名字解析父 id，
-  // 把层级写回工作表（业务域卡、spec 树与地图的层级展示都消费 features.parent_id）。
+  // 能力域分组（parentKey = 父功能的 specFeatureKey）：generated 层级以本次声明为准，
+  // manual 行不动；父级必须是顶级，且已有子级的节点不能再成为子级（规格树只支持两级）。
   const parentWanted = features.filter((feature) => feature.parentKey);
+  await connection.execute("UPDATE features SET parent_id = NULL WHERE product_id = ? AND source = 'generated' AND active = 1", [run.productId]);
   if (parentWanted.length > 0) {
+    const featuresByKey = new Map(features.map((feature) => [specFeatureKeyOf(feature.name), feature] as const));
+    const keysWithChildren = new Set(parentWanted.map((feature) => specFeatureKeyOf(feature.parentKey!)));
     let resolved = 0;
     for (const feature of parentWanted) {
-      const parentId = featureIdsByName.get(specFeatureKeyOf(feature.parentKey!));
-      const ownId = featureIdsByName.get(specFeatureKeyOf(feature.name));
-      if (parentId === undefined || ownId === undefined || parentId === ownId) continue;
-      await connection.execute("UPDATE features SET parent_id = ? WHERE id = ? AND active = 1", [parentId, ownId]);
+      const ownKey = specFeatureKeyOf(feature.name);
+      const parentKey = specFeatureKeyOf(feature.parentKey!);
+      const parent = featuresByKey.get(parentKey);
+      const parentId = featureIdsByName.get(parentKey);
+      const ownId = featureIdsByName.get(ownKey);
+      const valid = parent && !parent.parentKey && parentKey !== ownKey && !keysWithChildren.has(ownKey) && feature.source !== "manual";
+      if (!valid || parentId === undefined || ownId === undefined) continue;
+      await connection.execute("UPDATE features SET parent_id = ? WHERE id = ? AND active = 1 AND source = 'generated'", [parentId, ownId]);
       resolved += 1;
     }
     if (resolved !== parentWanted.length) {
-      console.error(`[analysis] parent 分组解析不完整：${resolved}/${parentWanted.length}（缺失引用按未分组保留）`);
+      console.error(`[analysis] parent 分组解析不完整：${resolved}/${parentWanted.length}（缺失或非法引用按未分组保留）`);
     }
   }
 }
