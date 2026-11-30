@@ -71,9 +71,9 @@ async function loadReviewedChanges(releases: ReleaseRow[]): Promise<ChangeRow[]>
   return rows.map((row) => ({ ...row, kind: "reviewed", userImpact: "" }));
 }
 
-async function loadBehaviorChanges(releases: ReleaseRow[]) {
-  if (releases.length === 0) return [];
-  const ids = releases.map((release) => release.id);
+async function loadBehaviorChanges(releaseIds: number[]) {
+  if (releaseIds.length === 0) return [];
+  const ids = releaseIds;
   const placeholders = ids.map(() => "?").join(",");
   const [rows] = await getDb().execute(
     `SELECT c.id, r.id AS releaseId, c.kind, c.entity_type AS entityType,
