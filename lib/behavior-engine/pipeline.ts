@@ -140,4 +140,3 @@ export async function reconcileBehaviorWorkspace(options: {
   await writeFile(htmlPath, html);
   return { entries: data.entries.length, htmlPath, dataPath };
 }
-
