@@ -143,14 +143,25 @@ function foldedDiffOptions(behavioral: Set<string> | undefined, before: VersionI
 
 /** 逐发布重算被等价判定折叠的差异（落库行只有变化，折叠项不落库，现算是唯一完整口径）。 */
 async function loadFoldedChanges(releases: ReleaseRow[]): Promise<FoldedBehaviorChangeRow[]> {
+  const foldStarted = PAGE_TIMING ? Date.now() : 0;
   const versionIds = [...new Set(releases.map((release) => release.specVersionId).filter((id): id is number => id !== null))];
   if (versionIds.length === 0) return [];
   const execute = getDb().execute.bind(getDb());
-  const baseMap = await loadBaseVersionMap(execute, versionIds);
+  const stageOf = (label: string) => async <T>(fn: () => Promise<T>): Promise<T> => {
+    const s = Date.now();
+    const v = await fn();
+    if (PAGE_TIMING) console.error(`[page-timing] folded.${label}: ${Date.now() - s}ms`);
+    return v;
+  };
+  const baseMap = await stageOf("baseVersionMap")(() => loadBaseVersionMap(execute, versionIds));
   const needed = [...new Set([...versionIds, ...[...baseMap.values()].filter((id): id is number => id !== null)])];
-  const [featureMap, identityMap] = await Promise.all([loadVersionFeatureMap(execute, needed), loadVersionIdentityMaps(execute, needed)]);
-  const behavioralByRelease = await loadBehavioralPathsByRelease(releases.map((release) => release.id));
+  const [featureMap, identityMap] = await Promise.all([
+    stageOf("versionFeatureMap")(() => loadVersionFeatureMap(execute, needed)),
+    stageOf("versionIdentityMaps")(() => loadVersionIdentityMaps(execute, needed)),
+  ]);
+  const behavioralByRelease = await stageOf("behavioralPaths")(() => loadBehavioralPathsByRelease(releases.map((release) => release.id)));
   const folded: FoldedBehaviorChangeRow[] = [];
+  const diffStarted = PAGE_TIMING ? Date.now() : 0;
   let syntheticId = 0;
   for (const release of releases) {
     if (release.specVersionId === null) continue;
@@ -177,6 +188,8 @@ async function loadFoldedChanges(releases: ReleaseRow[]): Promise<FoldedBehavior
       });
     }
   }
+  if (PAGE_TIMING) console.error(`[page-timing] folded.diff 循环: ${Date.now() - diffStarted}ms（${releases.length} 发布，folded ${folded.length} 条）`);
+  if (PAGE_TIMING) console.error(`[page-timing] folded 总计: ${Date.now() - foldStarted}ms`);
   return folded;
 }
 
