@@ -13,8 +13,15 @@ export function createPublicDemoCache({ ttlMs = 86_400_000, now = Date.now }: { 
   const entries = new Map<string, PublicDemoCacheEntry>();
   return {
     invalidateByProduct(organizationId: number, slug: string): void {
+      // 失效 = 立即过期但保留旧值：下一次读取走 stale-while-revalidate（返回旧数据 + 后台重建），
+      // 发布后的第一次点击不等全量重算。
       const prefix = `${organizationId}:${slug}:`;
-      for (const key of [...entries.keys()]) if (key.startsWith(prefix)) entries.delete(key);
+      for (const key of [...entries.keys()]) {
+        if (!key.startsWith(prefix)) continue;
+        const entry = entries.get(key);
+        if (entry?.value !== undefined) entries.set(key, { value: entry.value, expiresAt: now() - 1 });
+        else entries.delete(key);
+      }
     },
     async read<T>(key: string, loader: () => Promise<T>): Promise<T> {
       return cached(key, loader);
