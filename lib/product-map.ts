@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { buildFeatureConnections, type FeatureConnection, type ScenarioEvidenceRow } from "./feature-connections";
 import { clipFlowLabel } from "./flow-label";
 import { buildFeatureTree, type FeatureTreeItem } from "./feature-tree";
@@ -221,7 +222,36 @@ function layoutTree(tree: FeatureTreeItem[], scenarioCountByFeature: Map<number,
  * 确定性产品地图布局：顶层功能按连接强度聚簇分带（每带 4 列），子功能纵向挂在父功能下；
  * 连接边按共享引用数降序取前 MAP_MAX_EDGES，其中前 MAP_DEFAULT_EDGES 条默认显示，截断数显式进 stats。
  */
+// 输入指纹 → 构建结果。地图输出由功能/场景集唯一决定：数据不变就不重算（全库规模构建秒级）。
+// 上限 8 个产品条目（FIFO 淘汰），内存量级几百 KB。
+const productMapCache = new Map<string, ProductMap>();
+
 export function buildProductMap(features: FeatureRow[], scenarios: ScenarioRow[]): ProductMap {
+  const cacheKey = createProductMapKey(features, scenarios);
+  const cached = productMapCache.get(cacheKey);
+  if (cached) {
+    // FIFO 淘汰：重插到末尾
+    productMapCache.delete(cacheKey);
+    productMapCache.set(cacheKey, cached);
+    return cached;
+  }
+  const map = buildProductMapUncached(features, scenarios);
+  productMapCache.set(cacheKey, map);
+  const overflow = productMapCache.size - 8;
+  if (overflow > 0) for (const key of [...productMapCache.keys()].slice(0, overflow)) productMapCache.delete(key);
+  return map;
+}
+
+function createProductMapKey(features: FeatureRow[], scenarios: ScenarioRow[]): string {
+  const hash = createHash("sha1");
+  hash.update(String(features.length));
+  for (const feature of features) hash.update(`${feature.id}:${feature.name}:${feature.parentId ?? ""}:${feature.summary.length};`);
+  hash.update(String(scenarios.length));
+  for (const scenario of scenarios) hash.update(`${scenario.id}:${scenario.featureId}:${scenario.reference}:${scenario.category};`);
+  return hash.digest("hex");
+}
+
+function buildProductMapUncached(features: FeatureRow[], scenarios: ScenarioRow[]): ProductMap {
   const scenarioCountByFeature = new Map<number, number>();
   for (const scenario of scenarios) scenarioCountByFeature.set(scenario.featureId, (scenarioCountByFeature.get(scenario.featureId) ?? 0) + 1);
 
