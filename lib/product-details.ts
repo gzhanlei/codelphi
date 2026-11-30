@@ -459,7 +459,7 @@ export async function loadReleasePage(slug: string, organizationId: number | und
   const [changes, reviewedChanges, behaviorChanges, foldedChanges, regressionTasks] = await Promise.all([
     loadChanges(releases),
     timed("loadReviewedChanges", () => loadReviewedChanges(releases)),
-    timed("loadBehaviorChanges", () => loadBehaviorChanges(releases)),
+    timed("loadBehaviorChanges", () => loadBehaviorChanges(releases.map((release) => release.id))),
     loadFoldedChanges(releases),
     loadRegressionTasks(product.id, defaultExecute, releases.map((release) => release.id)),
   ]);
