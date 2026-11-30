@@ -145,26 +145,34 @@ function clusterOrder(tree: FeatureTreeItem[], edges: ProductMapEdge[]): Feature
   const remaining = new Set(tree.map((item) => item.id));
   remaining.delete(start![0]);
   remaining.delete(start![1]);
-  const weightToChain = (id: number) => {
+  const pairKeyOf = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+  // 候选权重增量维护：每轮选入链的成员把「它与每个未入链 id 的 pair 权重」并入候选，
+  // 把逐候选遍历整条链的 O(n³) 降为 O(n²)（同一贪心顺序，id 升序破平）。
+  const candidateWeights = new Map<number, number>();
+  for (const id of remaining) {
     let sum = 0;
     for (const member of chain) {
-      const key = id < member ? `${id}-${member}` : `${member}-${id}`;
-      sum += pairWeight.get(key) ?? 0;
+      sum += pairWeight.get(pairKeyOf(id, member)) ?? 0;
     }
-    return sum;
-  };
+    candidateWeights.set(id, sum);
+  }
   while (remaining.size > 0) {
     let pick: number | null = null;
     let pickWeight = -1;
-    for (const id of remaining) {
-      const weight = weightToChain(id);
-      if (weight > pickWeight || (weight === pickWeight && pick !== null && id < pick)) {
+    for (const [id, weight] of candidateWeights) {
+      if (remaining.has(id) && (weight > pickWeight || (weight === pickWeight && pick !== null && id < pick))) {
         pick = id;
         pickWeight = weight;
       }
     }
-    chain.push(pick!);
-    remaining.delete(pick!);
+    if (pick === null) break;
+    chain.push(pick);
+    remaining.delete(pick);
+    candidateWeights.delete(pick);
+    for (const id of remaining) {
+      const added = pairWeight.get(pairKeyOf(pick, id)) ?? 0;
+      if (added > 0) candidateWeights.set(id, (candidateWeights.get(id) ?? 0) + added);
+    }
   }
   return chain.map((id) => byId.get(id)!);
 }
@@ -226,6 +234,61 @@ function layoutTree(tree: FeatureTreeItem[], scenarioCountByFeature: Map<number,
 // 上限 8 个产品条目（FIFO 淘汰），内存量级几百 KB。
 const productMapCache = new Map<string, ProductMap>();
 
+
+function clusterOrderLegacy(tree: FeatureTreeItem[], edges: ProductMapEdge[]): FeatureTreeItem[] {
+  if (tree.length <= 2) return tree;
+  const rootOf = new Map<number, number>();
+  for (const item of tree) {
+    rootOf.set(item.id, item.id);
+    for (const child of item.children) rootOf.set(child.id, item.id);
+  }
+  const pairWeight = new Map<string, number>();
+  for (const edge of edges) {
+    const a = rootOf.get(edge.sourceId);
+    const b = rootOf.get(edge.targetId);
+    if (a === undefined || b === undefined || a === b) continue;
+    const key = a < b ? `${a}-${b}` : `${b}-${a}`;
+    pairWeight.set(key, (pairWeight.get(key) ?? 0) + edge.weight);
+  }
+  if (pairWeight.size === 0) return tree;
+  let start: [number, number] | null = null;
+  let startWeight = -1;
+  for (const [key, weight] of pairWeight) {
+    if (weight > startWeight) {
+      const [a, b] = key.split("-").map(Number);
+      start = [a, b];
+      startWeight = weight;
+    }
+  }
+  const byId = new Map(tree.map((item) => [item.id, item]));
+  const chain = [start![0], start![1]];
+  const remaining = new Set(tree.map((item) => item.id));
+  remaining.delete(start![0]);
+  remaining.delete(start![1]);
+  const weightToChain = (id: number) => {
+    let sum = 0;
+    for (const member of chain) {
+      const key = id < member ? `${id}-${member}` : `${member}-${id}`;
+      sum += pairWeight.get(key) ?? 0;
+    }
+    return sum;
+  };
+  while (remaining.size > 0) {
+    let pick: number | null = null;
+    let pickWeight = -1;
+    for (const id of remaining) {
+      const weight = weightToChain(id);
+      if (weight > pickWeight || (weight === pickWeight && pick !== null && id < pick)) {
+        pick = id;
+        pickWeight = weight;
+      }
+    }
+    chain.push(pick!);
+    remaining.delete(pick!);
+  }
+  return chain.map((id) => byId.get(id)!);
+}
+
 export function buildProductMap(features: FeatureRow[], scenarios: ScenarioRow[]): ProductMap {
   const cacheKey = createProductMapKey(features, scenarios);
   const cached = productMapCache.get(cacheKey);
@@ -255,11 +318,14 @@ function buildProductMapUncached(features: FeatureRow[], scenarios: ScenarioRow[
   const scenarioCountByFeature = new Map<number, number>();
   for (const scenario of scenarios) scenarioCountByFeature.set(scenario.featureId, (scenarioCountByFeature.get(scenario.featureId) ?? 0) + 1);
 
-  const rankedEdges = uniqueEdges(buildFeatureConnections(connectionRows(features, scenarios)));
+  const connRows = connectionRows(features, scenarios);
+  const connections = buildFeatureConnections(connRows as never);
+  const rankedEdges = uniqueEdges(connections);
   rankedEdges.sort((a, b) => b.weight - a.weight || a.id.localeCompare(b.id));
   const tree = clusterOrder(buildFeatureTree(features), rankedEdges);
   const width = CANVAS_PAD * 2 + Math.min(tree.length, BAND_COLS) * NODE_W + Math.max(Math.min(tree.length, BAND_COLS) - 1, 0) * COL_GAP;
   const { nodes, height } = layoutTree(tree, scenarioCountByFeature);
+
 
   const allEdges = rankedEdges.slice(0, MAP_MAX_EDGES);
   allEdges.forEach((edge, index) => { edge.visible = index < MAP_DEFAULT_EDGES; });
