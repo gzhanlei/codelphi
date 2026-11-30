@@ -182,6 +182,15 @@ async function loadFoldedChanges(releases: ReleaseRow[]): Promise<FoldedBehavior
 
 export type ProductDetailsView = "overview" | "spec" | "changes";
 
+const PAGE_TIMING = process.env.CODELPHI_PAGE_TIMING === "1";
+const timed = async <T>(label: string, fn: () => Promise<T>): Promise<T> => {
+  if (!PAGE_TIMING) return fn();
+  const started = Date.now();
+  const value = await fn();
+  console.error(`[page-timing] ${label}: ${Date.now() - started}ms`);
+  return value;
+};
+
 export async function getProductDetails(slug: string, organizationId?: number, options: { view?: ProductDetailsView } = {}) {
   const view = options.view;
   const db = getDb();
@@ -275,12 +284,12 @@ export async function getProductDetails(slug: string, organizationId?: number, o
       }
       scenarioEvidencePaths = evidencePathSet.size;
       return refRows as ScenarioRow[];
-    })() : loadScenarios(features),
-    view === "spec" ? Promise.resolve([]) : loadChanges(releases),
-    loadReleaseOnlyData ? loadReviewedChanges(releases) : Promise.resolve([]),
+    })() : timed("loadScenarios 全量", () => loadScenarios(features)),
+    view === "spec" ? Promise.resolve([]) : timed("loadChanges", () => loadChanges(releases)),
+    loadReleaseOnlyData ? timed("loadReviewedChanges", () => loadReviewedChanges(releases)) : Promise.resolve([]),
     loadBehaviorChanges(releases),
     view === "spec" ? Promise.resolve([]) : loadRegressionTasks(product.id, defaultExecute, view === "overview" ? releases.slice(0, 1).map((release) => release.id) : regressionReleaseIds),
-    loadReleaseOnlyData ? loadFoldedChanges(releases) : Promise.resolve([]),
+    loadReleaseOnlyData ? timed("loadFoldedChanges", () => loadFoldedChanges(releases)) : Promise.resolve([]),
   ]);
   // B1 覆盖披露：最新发布对应的覆盖率回执（migration 054 之前的历史版本无回执，为 null）。
   // BM-10 沿用版本不落自有回执 → 沿版本链向上取最近有效回执（沿用版本的覆盖面 = 被沿用版本的
@@ -296,11 +305,18 @@ export async function getProductDetails(slug: string, organizationId?: number, o
   }
   // R1 分析完整性账本：与覆盖率回执同源同点加载（run 级 best-effort 写入，历史版本为 null）
   const completeness = latestSpecVersionId === null || view === "overview" || view === "changes" ? null : await loadCompletenessLedgerBySpecVersion(db.execute.bind(db) as (sql: string, params?: unknown[]) => Promise<unknown>, latestSpecVersionId);
+  // 按 featureId 预索引：账本规模下 632 功能 × 2781 场景的逐功能 filter 是 O(n²) 热点。
+  const scenariosByFeatureId = new Map<number, ScenarioRow[]>();
+  for (const scenario of scenarios) {
+    const list = scenariosByFeatureId.get(scenario.featureId);
+    if (list) list.push(scenario);
+    else scenariosByFeatureId.set(scenario.featureId, [scenario]);
+  }
   const finalSpecFeatures: SpecFeature[] = features.map((feature) => ({
     name: feature.name,
     summary: feature.summary,
     source: feature.source,
-    scenarios: scenarios.filter((scenario) => scenario.featureId === feature.id).map((scenario) => ({
+    scenarios: (scenariosByFeatureId.get(feature.id) ?? []).map((scenario) => ({
       reference: scenario.reference,
       context: scenario.context,
       action: scenario.action,
