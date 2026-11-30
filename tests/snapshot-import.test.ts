@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildImportedPresentation, ImportValidationError, parseGithubOrigin, slugifyRepoName, validateImportArtifact } from "../lib/snapshot-import";
 import { presentationFingerprint } from "../lib/product-presentation";
 
+const { invalidateProductPageCache } = vi.hoisted(() => ({ invalidateProductPageCache: vi.fn() }));
+vi.mock("../lib/public-demo", () => ({ invalidateProductPageCache }));
+
 /** BYO 导入校验链（设计 §4.2）：校验失败拒绝、contractVersion 门、引用唯一性、锚点路径卫生。 */
 
 const validArtifact = {
@@ -120,6 +123,7 @@ describe("importSnapshotArtifact 编排（遮蔽 bug 回归：features 必须落
     const scenarioCall = calls.find((call) => call.sql.startsWith("INSERT INTO scenarios"))!;
     expect(scenarioCall.params[0]).toBe(501); // 不是 0 / NaN（variable shadowing 回归）
     expect(receipt.scenariosImported).toBe(1);
+    expect(invalidateProductPageCache).toHaveBeenCalledWith(2, "sample-repo");
   });
 });
 

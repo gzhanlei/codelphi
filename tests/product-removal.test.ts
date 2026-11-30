@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
 import { productRemovalError, removeProduct } from "../lib/product-removal";
 
+const { invalidateProductPageCache } = vi.hoisted(() => ({ invalidateProductPageCache: vi.fn() }));
+vi.mock("../lib/public-demo", () => ({ invalidateProductPageCache }));
+
 function fixture(options: { missing?: boolean; active?: boolean; shared?: boolean; databaseError?: boolean } = {}) {
   const execute = vi.fn(async (sql: string) => {
     if (sql.includes("SELECT id FROM products WHERE slug = ? AND organization_id = ?")) return [options.missing ? [] : [{ id: 42 }]];
@@ -34,6 +37,7 @@ describe("product removal", () => {
     expect(connection.release).toHaveBeenCalledOnce();
     expect(removeArtifacts).toHaveBeenCalledWith(join("/tmp/radar-product-removal", "artifacts/products/radar"));
     expect(removeArtifacts.mock.invocationCallOrder[0]).toBeGreaterThan(connection.commit.mock.invocationCallOrder[0]);
+    expect(invalidateProductPageCache).toHaveBeenCalledWith(7, "radar");
   });
 
   it("returns 404 without deleting artifacts for a missing or cross-workspace product", async () => {

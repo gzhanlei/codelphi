@@ -6,6 +6,7 @@ import { getDb } from "@/lib/db";
 import { canPublish, releaseNotePublicUrl } from "@/lib/release-notes";
 import { loadNoteById } from "@/lib/release-notes-service";
 import { appUrl } from "@/lib/env";
+import { invalidateProductPageCache } from "@/lib/public-demo";
 
 /**
  * A2 发布状态机（§4.3 验收）：draft → publish（人工点击，一次性事务写 published_at
@@ -35,6 +36,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ sl
   if (action === "unpublish") {
     if (note.status !== "published") return NextResponse.json({ error: "仅已发布的稿可下线" }, { status: 400 });
     await db.execute("UPDATE release_notes SET status = 'unpublished', unpublished_at = NOW(3) WHERE id = ?", [noteId]);
+    invalidateProductPageCache(access.product.organizationId, slug);
     return noteResponse("unpublished", note.shareToken);
   }
 
@@ -52,6 +54,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ sl
     "UPDATE release_notes SET status = 'published', published_at = NOW(3), unpublished_at = NULL WHERE id = ? AND status <> 'published'",
     [noteId],
   );
+  invalidateProductPageCache(access.product.organizationId, slug);
   return noteResponse("published", note.shareToken);
 }
 
@@ -112,5 +115,6 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ s
   } finally {
     connection.release();
   }
+  invalidateProductPageCache(access.product.organizationId, slug);
   return NextResponse.json({ status: note.status, saved: true });
 }

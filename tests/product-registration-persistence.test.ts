@@ -11,6 +11,8 @@ const connection = {
 };
 
 vi.mock("../lib/db", () => ({ getDb: () => ({ getConnection: async () => connection }) }));
+const { invalidateProductPageCache } = vi.hoisted(() => ({ invalidateProductPageCache: vi.fn() }));
+vi.mock("../lib/public-demo", () => ({ invalidateProductPageCache }));
 vi.mock("../lib/code-hosting", () => ({
   getCodeHostingAdapter: () => ({
     provider: "github",
@@ -43,6 +45,7 @@ describe("product registration persistence", () => {
     expect(connection.commit).toHaveBeenCalledOnce();
     expect(connection.rollback).not.toHaveBeenCalled();
     expect(connection.release).toHaveBeenCalledOnce();
+    expect(invalidateProductPageCache).toHaveBeenCalledWith(7, "radar");
   });
 
   it("applies the workspace default trigger mode to the new repository", async () => {

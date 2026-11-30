@@ -82,6 +82,15 @@ export async function invalidateProductPageCacheById(productId: number): Promise
   if (product) invalidateProductPageCache(Number(product.organizationId), product.slug);
 }
 
+export async function invalidateProductPageCacheByRunId(runId: number): Promise<void> {
+  const [rows] = await getDb().execute(
+    "SELECT p.organization_id AS organizationId, p.slug FROM analysis_runs r JOIN repositories repo ON repo.id = r.repository_id JOIN products p ON p.id = repo.product_id WHERE r.id = ?",
+    [runId],
+  );
+  const product = (rows as Array<{ organizationId: number; slug: string }>)[0];
+  if (product) invalidateProductPageCache(Number(product.organizationId), product.slug);
+}
+
 /** 兼容旧引用（匿名演示路径）。 */
 export const readPublicDemoCache = {
   read: <T>(key: string, loader: () => Promise<T>) => productDetailsCache.read(key, loader),

@@ -1,12 +1,14 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { dbExecute, conn } = vi.hoisted(() => ({
+const { dbExecute, conn, invalidateProductPageCache } = vi.hoisted(() => ({
   dbExecute: vi.fn(),
   conn: { beginTransaction: vi.fn(), execute: vi.fn(), commit: vi.fn(), rollback: vi.fn(), release: vi.fn() },
+  invalidateProductPageCache: vi.fn(),
 }));
 
 vi.mock("../lib/db", () => ({ getDb: () => ({ execute: dbExecute, getConnection: vi.fn(async () => conn) }) }));
+vi.mock("../lib/public-demo", () => ({ invalidateProductPageCache }));
 vi.mock("../lib/session", () => ({ getSessionUser: vi.fn() }));
 vi.mock("../lib/product-access", () => ({ requireProductAccess: vi.fn() }));
 vi.mock("../lib/rate-limit", () => ({ enforceExportRateLimit: vi.fn(async () => null) }));
@@ -139,6 +141,7 @@ describe("release notes routes", () => {
     const blockInsert = conn.execute.mock.calls.find(([sql]) => String(sql).includes("INSERT INTO release_note_blocks"));
     expect(String(blockInsert?.[0])).toContain("summary_override");
     expect(conn.release).toHaveBeenCalled();
+    expect(invalidateProductPageCache).toHaveBeenCalledWith(7, "salesbuddy");
   });
 
   it("POST rewrites the draft's copy inside the workspace's own model and says the rewrite is on its way", async () => {
@@ -174,6 +177,7 @@ describe("release notes routes", () => {
     expect(saved.status).toBe(200);
     expect(conn.beginTransaction).toHaveBeenCalled();
     expect(conn.commit).toHaveBeenCalled();
+    expect(invalidateProductPageCache).toHaveBeenCalledWith(7, "salesbuddy");
   });
 
   it("note POST publish returns the share token and public url; unpublish too", async () => {
@@ -187,6 +191,7 @@ describe("release notes routes", () => {
     expect(data.status).toBe("published");
     expect(data.shareToken).toBe("tok123");
     expect(data.publicUrl).toContain("/share/notes/tok123");
+    expect(invalidateProductPageCache).toHaveBeenCalledWith(7, "salesbuddy");
   });
 
   it("markdown export 404s without a note and serves an attachment with one", async () => {

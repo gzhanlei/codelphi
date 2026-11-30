@@ -1,6 +1,7 @@
 import { requestStructuredCompletion, type AnalysisResult, type LlmBillingContext } from "./ai";
 import { MODEL_CONFIGURED_SQL } from "./analysis-executor";
 import { currentOrganizationModel, withOrganizationModel } from "./organization-model";
+import { invalidateProductPageCacheById } from "./public-demo";
 import { defaultExecute, type Execute } from "./db";
 import { evidenceItems } from "./evidence";
 import { parseJsonValue } from "./json";
@@ -795,6 +796,7 @@ export async function runPresentationGeneration(input: { ledger: PresentationLed
       payload,
       modelName: usedModel,
     });
+    await invalidateProductPageCacheById(productId);
     const detail = { status: payload.status, capabilities: payload.capabilities.length, journeys: payload.journeys.length, replaced, keptFromPrevious: previous.journeys.length, freshlyGenerated: next.journeys.length, passes: payload.passes, coveredFeatures: payload.coverage.featuresInJourneys, featuresTotal: payload.coverage.featuresTotal };
     console.log("[product-presentation] generated", { productId, ...detail });
     return { outcome: "generated", detail };

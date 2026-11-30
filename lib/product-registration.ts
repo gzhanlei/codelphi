@@ -1,6 +1,7 @@
 import { ZodError, type z } from "zod";
 import { queueAnalysis } from "./analysis";
 import { getDb } from "./db";
+import { invalidateProductPageCache } from "./public-demo";
 import { getCodeHostingAdapter, type CodeHostingAdapter, type HostedRepository } from "./code-hosting";
 import { BillingError } from "./billing/core";
 import type { productInputSchema } from "./product-input";
@@ -64,6 +65,7 @@ async function insertRegistration(input: ProductInput & { organizationId?: numbe
 export async function registerProduct(input: ProductInput & { organizationId?: number }) {
   const resolved = await resolveRepositoryRegistration(input);
   const repositoryId = await insertRegistration(input, resolved.repository, resolved.defaultBranch);
+  invalidateProductPageCache(input.organizationId ?? 1, input.slug);
   return { slug: input.slug, analyze: input.analyze, repositoryId, afterSha: resolved.afterSha };
 }
 

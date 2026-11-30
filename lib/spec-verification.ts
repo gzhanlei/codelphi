@@ -1,5 +1,6 @@
 import type { PoolConnection } from "mysql2/promise";
 import { getDb, defaultExecute, type Execute } from "./db";
+import { invalidateProductPageCacheById } from "./public-demo";
 
 /**
  * P1 规格核实（docs/spec-verification-lifecycle-design.md）：
@@ -61,6 +62,7 @@ export async function verifySpecEntity(input: { productId: number; entityType: S
     await connection.beginTransaction();
     await applyVerification(connection, input, spec);
     await connection.commit();
+    await invalidateProductPageCacheById(input.productId);
   } catch (error) {
     await connection.rollback();
     throw error;

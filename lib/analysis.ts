@@ -45,7 +45,7 @@ import { requestStructuredCompletion } from "./ai";
 import { loadNoteByRelease, loadBlockViews } from "./release-notes-service";
 import { ensureRegressionTasks } from "./regression-tasks";
 import { PRESENTATION_CALL_KIND, schedulePresentationRefresh } from "./product-presentation-service";
-import { invalidateProductPageCache } from "./public-demo";
+import { invalidateProductPageCache, invalidateProductPageCacheByRunId } from "./public-demo";
 
 export interface RunContext {
   id: number;
@@ -970,6 +970,7 @@ async function runAnalysisBody(run: RunContext) {
   } catch (error) {
     console.error("[product-presentation] refresh scheduling failed", { runId: run.id, message: error instanceof Error ? error.message : String(error) });
   }
+  invalidateProductPageCache(run.organizationId, run.productSlug);
 }
 
 /** 合并结果的总锚定场景数（W2 收敛判定的量测口径）。 */
@@ -1006,7 +1007,8 @@ async function runAnalysisSafely(runId: number) {
 }
 
 export async function runAnalysis(runId: number) {
-  await runAnalysisSafely(runId).catch(async (error: unknown) => {
+  try {
+    await runAnalysisSafely(runId).catch(async (error: unknown) => {
     if (error instanceof BillingError) {
       // 账务拒绝不是终态（执行入口预留被拒，契约 §6.6）：保持 queued 等额度/订阅恢复后
       // 由 sweep 补跑，绝不标 failed。仅回收未落库的执行——结果已结算落库（succeeded）
@@ -1041,6 +1043,9 @@ export async function runAnalysis(runId: number) {
     }
     // 技术失败自动落超管后台 /admin/feedback（2026-11-12 用户裁决：不自动建 GitHub
     // issue，转换仍由管理员手动）。记录器自吞噬（内部 catch），await 只为日志顺序确定性。
-    await recordRunFailureFeedback(runId, message);
-  });
+      await recordRunFailureFeedback(runId, message);
+    });
+  } finally {
+    await invalidateProductPageCacheByRunId(runId);
+  }
 }

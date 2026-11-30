@@ -11,6 +11,7 @@ import { requestStructuredCompletion } from "@/lib/ai";
 import { loadProductOutputLanguage } from "@/lib/analysis-language";
 import { appUrl } from "@/lib/env";
 import { organizationModelConfigured, withOrganizationModel } from "@/lib/organization-model";
+import { invalidateProductPageCache } from "@/lib/public-demo";
 
 /**
  * A2 Release notes 草稿与发布（docs/specsight-gap-improvement-plan.md §4.3）。
@@ -109,6 +110,7 @@ export async function POST(request: NextRequest) {
       );
     }
     await connection.commit();
+    invalidateProductPageCache(access.product.organizationId, slug);
 
     // 草稿文案成文化（异步，不阻塞面板）：按功能合并变化 → 用户影响语言 + 公告标题。
     // 锚定/证据不变（feature_copy_json + summary_override 承载），失败保留原文。
@@ -136,6 +138,7 @@ export async function POST(request: NextRequest) {
             outputLanguage,
           ),
         );
+        invalidateProductPageCache(access.product.organizationId, slug);
         console.log("[release-notes] manual draft copy rewritten", { releaseId, ...outcome });
       } catch (error) {
         console.warn("[release-notes] manual draft rewrite skipped", { releaseId, error: error instanceof Error ? error.message.slice(0, 160) : String(error) });

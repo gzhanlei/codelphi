@@ -17,6 +17,9 @@ import {
 } from "../lib/product-presentation-service";
 import { journeyMiningPrompt, parseJourneyCandidates } from "../lib/snapshot/presentation";
 
+const { invalidateProductPageCacheById } = vi.hoisted(() => ({ invalidateProductPageCacheById: vi.fn() }));
+vi.mock("../lib/public-demo", () => ({ invalidateProductPageCacheById }));
+
 function feature(id: number, name: string, parentId: number | null = null, displayName = ""): PresentationLedgerFeature {
   return { id, name, displayName, summary: `${name} 的摘要`, parentId };
 }
@@ -644,6 +647,7 @@ describe("presentation refresh scheduling", () => {
     const result = await schedulePresentationRefresh({ productId: 1, billing: { runId: 5, accountId: 1, chargeComponent: "main" }, background: false, execute: db.execute, client: client(() => miningAnswer([oneJourney])) });
     restore();
     expect(result.outcome).toBe("generated");
+    expect(invalidateProductPageCacheById).toHaveBeenCalledWith(1);
     // 归组提示词拿不到合法输出 → 回退平铺卡片；旅程照常挖出
     expect(result.detail).toMatchObject({ status: "partial", journeys: 1, passes: 2 });
     expect(db.saved).not.toBeNull();

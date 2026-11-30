@@ -4,6 +4,7 @@ import { ZodError } from "zod";
 import { getDb } from "./db";
 import { productInputSchema } from "./product-input";
 import { safeArtifactAbsolutePath } from "./architecture-store";
+import { invalidateProductPageCache } from "./public-demo";
 
 export class ProductRemovalError extends Error {
   constructor(public status: number, message: string) {
@@ -48,6 +49,7 @@ export async function removeProduct(rawSlug: string, organizationId: number, ser
 
     await connection.execute("DELETE FROM products WHERE id = ? AND organization_id = ?", [productId, organizationId]);
     await connection.commit();
+    invalidateProductPageCache(organizationId, slug);
   } catch (error) {
     await connection.rollback();
     throw error;

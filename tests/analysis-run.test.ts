@@ -85,6 +85,8 @@ vi.mock("../lib/feature-flow-service", () => ({ syncFeatureFlowsForVersion, rege
 // 理解层刷新（migration 083）：这里只验证钩子的调用契约与「失败不影响 run」，调度逻辑见 product-presentation-service.test.ts。
 const { schedulePresentationRefresh } = vi.hoisted(() => ({ schedulePresentationRefresh: vi.fn(async () => ({ outcome: "generating" })) }));
 vi.mock("../lib/product-presentation-service", () => ({ schedulePresentationRefresh, PRESENTATION_CALL_KIND: "product_presentation" }));
+const { invalidateProductPageCache, invalidateProductPageCacheByRunId } = vi.hoisted(() => ({ invalidateProductPageCache: vi.fn(), invalidateProductPageCacheByRunId: vi.fn() }));
+vi.mock("../lib/public-demo", () => ({ invalidateProductPageCache, invalidateProductPageCacheByRunId }));
 
 const run = {
   id: 8,
@@ -216,6 +218,9 @@ describe("analysis orchestration", () => {
       billing: { runId: 8, accountId: null, chargeComponent: "main", callKind: "product_presentation" },
     });
     expect(connection.commit.mock.invocationCallOrder[0]).toBeLessThan(schedulePresentationRefresh.mock.invocationCallOrder[0]);
+    expect(invalidateProductPageCache).toHaveBeenCalledWith(7, "radar");
+    expect(invalidateProductPageCache.mock.invocationCallOrder.at(-1)).toBeGreaterThan(schedulePresentationRefresh.mock.invocationCallOrder[0]);
+    expect(invalidateProductPageCacheByRunId).toHaveBeenCalledWith(8);
   });
 
   it("keeps the committed run successful when presentation refresh scheduling fails", async () => {

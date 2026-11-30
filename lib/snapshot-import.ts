@@ -2,6 +2,7 @@ import { z } from "zod";
 import { parsePresentationPayload, presentationFingerprint, type PresentationCapability } from "./product-presentation";
 import { CLIENT_VERSION } from "./client-publish/version";
 import { acceptImportedJourneys, journeyCoverage, presentationLedgerFingerprint, saveProductPresentation, type GeneratedPresentation, type PresentationLedger } from "./product-presentation-service";
+import { invalidateProductPageCache } from "./public-demo";
 
 /**
  * BYO 快照导入（设计 2026-11-18-radar-import-byo §4/§5/§6，2026-11-19 落地）：
@@ -439,6 +440,7 @@ export async function importSnapshotArtifact(deps: ImportDeps, raw: unknown, ide
   }
   if (target.mode === "idempotent") {
     // 幂等重传：零插入（结构性保证，UNIQUE 兜底之外）；顺带回填空简介（上面的 only-when-empty 写入）
+    if (artifactProduct?.description) invalidateProductPageCache(deps.organizationId, target.slug);
     return { productId: target.productId, slug: target.slug, featuresImported: 0, scenariosImported: 0, mode: target.mode, binding: target.binding, gift: { granted: false }, remote: { state: "unverified" as const, reason: "idempotent" }, evidenceMode: "anchors" as const };
   }
   const scenariosImported = await insertDraftFeatures(deps, target.productId, features);
@@ -456,5 +458,6 @@ export async function importSnapshotArtifact(deps: ImportDeps, raw: unknown, ide
   const remote = target.binding === "created" ? await (deps.probeRemote ? deps.probeRemote(identity, origin) : probeRemoteReachability(deps, identity, origin)) : { state: "unverified" as const, reason: "reused_or_unbound" };
   // evidence mode B 是 BYO 默认（§8.1）：导入只持久化 path+行号锚点，代码摘录（artifact 的
   // evidenceSnippets）从不同步入库——服务器零摘录字节。
+  invalidateProductPageCache(deps.organizationId, target.slug);
   return { productId: target.productId, slug: target.slug, featuresImported: features.length, scenariosImported, mode: target.mode, binding: target.binding, gift, remote, evidenceMode: "anchors" as const };
 }
