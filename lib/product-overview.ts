@@ -15,12 +15,16 @@ interface ProductOverviewInput {
   productBase: string;
   features: FeatureRow[];
   scenarios: ScenarioRow[];
+  /** 总览轻量形态下，focus 与漂移跳转所需的过时、未确认和近期人工维护场景。 */
+  focusScenarios?: ScenarioRow[];
   /** 场景统计（overview 视图的轻量口径）：调用方按视图裁剪场景行后，计数从这里取而不是从行数组派生。 */
   scenarioStats?: { total: number; manual: number; countByFeature: Record<number, number> };
   /** 全部场景证据的去重路径数（overview 只展示这个数字，不需要路径明细）。 */
   evidencePathCount?: number;
   releases: ReleaseRow[];
   behaviorChanges: BehaviorChangeRow[];
+  /** 全部已加载发布中至少有一条行为变化的 release id；明细仍只保留最新发布。 */
+  behavioralReleaseIds?: number[];
   /** 发布变更说明（含 userImpact，取自 changes 表；只消费已落库文本，不在展示层生成事实）。 */
   changes?: ChangeRow[];
   /** 回归任务（任务入口判断最新发布是否有回归建议）。 */
@@ -140,6 +144,10 @@ export function changeGroupLabel(group: { added: number; removed: number; change
  */
 const IMPACT_TEXTS_PER_FEATURE = 3;
 
+function changedReleaseIdsOf(input: ProductOverviewInput) {
+  return new Set(input.behavioralReleaseIds ?? input.behaviorChanges.map((change) => change.releaseId));
+}
+
 function buildUserImpact(
   input: ProductOverviewInput,
   latestRelease: ReleaseRow | undefined,
@@ -163,8 +171,9 @@ function buildUserImpact(
   const items = [...groups.values()].slice(0, 3);
   const state = items.length > 0 ? "impacts" : latestRelease ? (latestChanges.length > 0 ? "changes" : "quiet") : "none";
   // 供「查看最近一次有行为变化的发布」导航：显式带日期与发布身份，不与「本次发布」混称。
+  const changedReleaseIds = changedReleaseIdsOf(input);
   const priorBehavioralRelease = latestRelease
-    ? input.releases.slice(1).map((release) => ({ release, changes: input.behaviorChanges.some((change) => change.releaseId === release.id) })).find((candidate) => candidate.changes)?.release ?? null
+    ? input.releases.slice(1).find((release) => changedReleaseIds.has(release.id)) ?? null
     : null;
   return {
     state: state as "impacts" | "changes" | "quiet" | "none",
@@ -234,7 +243,7 @@ export function buildProductOverview(input: ProductOverviewInput, locale: "zh-CN
   // BM-6/B2：发布稿勾选与影响投影用实现证据口径；changeStats/发布变化视图保持全量。
   const userVisibleChanges = latestChanges.filter((change) => !changeIsTestOnly(change));
   const changeGroups = groupChangesByFeature(userVisibleChanges, locale);
-  const changedReleaseIds = new Set(input.behaviorChanges.map((change) => change.releaseId));
+  const changedReleaseIds = changedReleaseIdsOf(input);
   const entries: TimelineEntry[] = input.releases.map((release) => {
     const note = input.releaseNotes?.find((candidate) => candidate.releaseId === release.id);
     const flat = release.summary.replace(/\s*\n\s*/g, " ").trim();

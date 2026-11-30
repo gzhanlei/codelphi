@@ -58,8 +58,30 @@ async function queryByIds<T>(ids: number[], query: string) {
   return rows as T[];
 }
 
+const SCENARIO_SELECT = "SELECT id, feature_id AS featureId, reference, context, action, outcome, category, step_order AS step, source, evidence, stale_since AS staleSince, stale_change_id AS staleChangeId, verified_at AS verifiedAt, verified_by AS verifiedBy, last_edited_by AS lastEditedBy, last_edited_at AS lastEditedAt FROM scenarios";
+
 async function loadScenarios(features: FeatureRow[]) {
-  return queryByIds<ScenarioRow>(features.map((feature) => feature.id), "SELECT id, feature_id AS featureId, reference, context, action, outcome, category, step_order AS step, source, evidence, stale_since AS staleSince, stale_change_id AS staleChangeId, verified_at AS verifiedAt, verified_by AS verifiedBy, last_edited_by AS lastEditedBy, last_edited_at AS lastEditedAt FROM scenarios WHERE active = 1 AND feature_id IN ({{placeholders}}) ORDER BY reference");
+  return queryByIds<ScenarioRow>(features.map((feature) => feature.id), `${SCENARIO_SELECT} WHERE active = 1 AND feature_id IN ({{placeholders}}) ORDER BY reference`);
+}
+
+async function loadFocusScenarios(features: FeatureRow[], manualFeatureIds: number[]) {
+  const featureIds = features.map((feature) => feature.id);
+  if (featureIds.length === 0) return [] as ScenarioRow[];
+  const placeholders = featureIds.map(() => "?").join(",");
+  const manualPlaceholders = manualFeatureIds.map(() => "?").join(",");
+  const conditions = ["stale_since IS NOT NULL", "verified_at IS NULL"];
+  if (manualFeatureIds.length > 0) conditions.push(`feature_id IN (${manualPlaceholders})`);
+  const [rows] = await getDb().execute(
+    `${SCENARIO_SELECT} WHERE active = 1 AND feature_id IN (${placeholders}) AND (${conditions.join(" OR ")}) ORDER BY reference`,
+    [...featureIds, ...manualFeatureIds],
+  );
+  return rows as ScenarioRow[];
+}
+
+async function loadBehavioralReleaseIds(releaseIds: number[]) {
+  const rows = await queryByIds<{ releaseId: number }>(releaseIds, "SELECT DISTINCT r.id AS releaseId FROM spec_changes c JOIN releases r ON r.spec_version_id = c.spec_version_id WHERE r.id IN ({{placeholders}}) AND c.wording_only = 0");
+  const changed = new Set(rows.map((row) => Number(row.releaseId)));
+  return releaseIds.filter((id) => changed.has(id));
 }
 
 async function loadChanges(releases: ReleaseRow[]) {
@@ -220,7 +242,7 @@ async function loadFoldedChanges(releases: ReleaseRow[]): Promise<FoldedBehavior
   return folded;
 }
 
-export type ProductDetailsView = "overview" | "spec" | "changes";
+export type ProductDetailsView = "overview" | "map" | "spec" | "changes";
 
 const PAGE_TIMING = process.env.CODELPHI_PAGE_TIMING === "1";
 const timed = async <T>(label: string, fn: () => Promise<T>): Promise<T> => {
@@ -258,31 +280,33 @@ export async function getProductDetails(slug: string, organizationId?: number, o
   const releases = releaseRowsOf(releaseRows[0]);
   const releaseTotal = Number((countRows[0] as Array<{ total: number }>)[0]?.total ?? 0);
   const loadReleaseOnlyData = view === undefined || view === "changes";
-  // overview 形态的裁剪：行为变更明细只加载最新 1 个发布（changeStats/changeGroups 只消费它），
-  // 「哪些发布有变化」改用轻量的 DISTINCT release_id 集合（时间线 quiet 判定只需要布尔）。
-  const latestReleaseIdOnly = view === "overview";
-  const behaviorReleaseIds = latestReleaseIdOnly && releases.length > 0 ? [releases[0].id] : releases.map((release) => release.id);
+  const overviewFamily = view === "overview" || view === "map";
+  // 总览族视图的明细只取最新发布；历史 quiet 判定另取轻量 release-id 集合。
+  const behaviorReleaseIds = view === "overview" && releases.length > 0 ? [releases[0].id] : releases.map((release) => release.id);
   const regressionReleaseIds = view === undefined ? undefined : releases.map((release) => release.id);
-  // overview 形态的裁剪口径：能力卡、业务域卡与统计只需要场景计数和 journeys 引用的少量完整场景，
-  // 不需要全量场景的读取与逐条证据装饰（spec 视图才渲染场景明细）。 journeys 引用从理解层行提取。
+  // overview 只保留 journeys 引用的完整场景；map 的连线和计数仍需要全量场景。
   const lightScenarios = view === "overview";
   let scenarioCountByFeature: Record<number, number> = {};
   let scenarioTotal = 0;
   let scenarioManual = 0;
+  let scenarioDrift = 0;
   let scenarioEvidencePaths: number | undefined = undefined;
-  const [scenarios, changes, reviewedChanges, behaviorChanges, regressionTasks, foldedChanges] = await Promise.all([
+  const latestRelease = releases[0];
+  const manualFeatureIds = latestRelease ? features.filter((feature) => feature.lastEditedAt && new Date(feature.lastEditedAt) >= latestRelease.committedAt).map((feature) => feature.id) : [];
+  const [scenarios, focusScenarios, changes, reviewedChanges, behaviorChanges, behavioralReleaseIds, regressionTasks, foldedChanges] = await Promise.all([
     lightScenarios ? (async () => {
       const featureIds = features.map((feature) => feature.id);
       if (featureIds.length === 0) return [] as ScenarioRow[];
       const placeholders = featureIds.map(() => "?").join(",");
       const [countRows] = await db.execute(
-        `SELECT feature_id AS featureId, COUNT(*) AS n, SUM(source = 'manual') AS manual FROM scenarios WHERE active = 1 AND feature_id IN (${placeholders}) GROUP BY feature_id`,
+        `SELECT feature_id AS featureId, COUNT(*) AS n, SUM(source = 'manual') AS manual, SUM(stale_since IS NOT NULL) AS stale FROM scenarios WHERE active = 1 AND feature_id IN (${placeholders}) GROUP BY feature_id`,
         featureIds,
       );
-      for (const row of countRows as Array<{ featureId: number; n: number; manual: number }>) {
+      for (const row of countRows as Array<{ featureId: number; n: number; manual: number; stale: number }>) {
         scenarioCountByFeature[Number(row.featureId)] = Number(row.n);
         scenarioTotal += Number(row.n);
         scenarioManual += Number(row.manual);
+        scenarioDrift += Number(row.stale);
       }
       // journeys 步骤引用的场景完整行（理解层视图解析步骤文字与证据）
       // 与理解层加载同一 best-effort 口径：表尚未创建或读取失败按「无 journeys」处理。
@@ -310,14 +334,7 @@ export async function getProductDetails(slug: string, organizationId?: number, o
           wanted.push({ featureId, reference: step.reference });
         }
       }
-      if (wanted.length === 0) return [] as ScenarioRow[];
-      const pairs = wanted.map(() => "(feature_id = ? AND reference = ?)").join(" OR ");
-      const params = wanted.flatMap((w) => [w.featureId, w.reference]);
-      const [refRows] = await db.execute(
-        `SELECT id, feature_id AS featureId, reference, context, action, outcome, category, step_order AS step, source, evidence, stale_since AS staleSince, stale_change_id AS staleChangeId, verified_at AS verifiedAt, verified_by AS verifiedBy, last_edited_by AS lastEditedBy, last_edited_at AS lastEditedAt FROM scenarios WHERE active = 1 AND (${pairs})`,
-        params,
-      );
-      // 证据去重路径数（overview 只展示这个数字）：只读 evidence 列，不构建完整行
+      // 证据去重路径数与 journeys 是否引用场景无关。
       const [evRows] = await db.execute(
         `SELECT evidence FROM scenarios WHERE active = 1 AND feature_id IN (${placeholders})`,
         featureIds,
@@ -327,12 +344,21 @@ export async function getProductDetails(slug: string, organizationId?: number, o
         for (const item of evidenceItems(row.evidence)) if (item.path) evidencePathSet.add(item.path);
       }
       scenarioEvidencePaths = evidencePathSet.size;
+      if (wanted.length === 0) return [] as ScenarioRow[];
+      const pairs = wanted.map(() => "(feature_id = ? AND reference = ?)").join(" OR ");
+      const params = wanted.flatMap((w) => [w.featureId, w.reference]);
+      const [refRows] = await db.execute(
+        `${SCENARIO_SELECT} WHERE active = 1 AND (${pairs})`,
+        params,
+      );
       return refRows as ScenarioRow[];
     })() : timed("loadScenarios 全量", () => loadScenarios(features)),
+    lightScenarios ? loadFocusScenarios(features, manualFeatureIds) : Promise.resolve(undefined),
     view === "spec" ? Promise.resolve([]) : timed("loadChanges", () => loadChanges(releases)),
     loadReleaseOnlyData ? timed("loadReviewedChanges", () => loadReviewedChanges(releases)) : Promise.resolve([]),
     timed("loadBehaviorChanges", () => loadBehaviorChanges(behaviorReleaseIds)),
-    view === "spec" ? Promise.resolve([]) : timed("loadRegressionTasks", () => loadRegressionTasks(product.id, defaultExecute, view === "overview" ? releases.slice(0, 1).map((release) => release.id) : regressionReleaseIds)),
+    view === "overview" ? loadBehavioralReleaseIds(releases.map((release) => release.id)) : Promise.resolve(undefined),
+    view === "spec" ? Promise.resolve([]) : timed("loadRegressionTasks", () => loadRegressionTasks(product.id, defaultExecute, overviewFamily && latestRelease ? [latestRelease.id] : regressionReleaseIds)),
     loadReleaseOnlyData ? timed("loadFoldedChanges", () => loadFoldedChanges(releases)) : Promise.resolve([]),
   ]);
   // B1 覆盖披露：最新发布对应的覆盖率回执（migration 054 之前的历史版本无回执，为 null）。
@@ -348,7 +374,7 @@ export async function getProductDetails(slug: string, organizationId?: number, o
     }
   }
   // R1 分析完整性账本：与覆盖率回执同源同点加载（run 级 best-effort 写入，历史版本为 null）
-  const completeness = latestSpecVersionId === null || view === "overview" || view === "changes" ? null : await loadCompletenessLedgerBySpecVersion(db.execute.bind(db) as (sql: string, params?: unknown[]) => Promise<unknown>, latestSpecVersionId);
+  const completeness = latestSpecVersionId === null || !(view === undefined || view === "spec") ? null : await loadCompletenessLedgerBySpecVersion(db.execute.bind(db) as (sql: string, params?: unknown[]) => Promise<unknown>, latestSpecVersionId);
   // 按 featureId 预索引：账本规模下 632 功能 × 2781 场景的逐功能 filter 是 O(n²) 热点。
   const scenariosByFeatureId = new Map<number, ScenarioRow[]>();
   for (const scenario of scenarios) {
@@ -397,9 +423,9 @@ export async function getProductDetails(slug: string, organizationId?: number, o
   );
   const latestReleaseNote = (noteDetailRows as Array<{ status: string; releaseId: number; publishedAt: Date | null; blocks: number }>)[0] ?? null;
 
-  // 产品理解层（migration 083）：总览形态才加载（总览 / 地图 / 发布稿 / 使用场景视图共用这一形态；
-  // 发布变化与各 API 调用方不需要）。best-effort——表尚未创建或读取失败按「尚未生成」处理，不影响产品页。
-  const presentation: ProductPresentationRow | null = view === "overview"
+  // 产品理解层（migration 083）：总览与地图都需要旅程计数；发布变化与各 API 调用方不需要。
+  // best-effort——表尚未创建或读取失败按「尚未生成」处理，不影响产品页。
+  const presentation: ProductPresentationRow | null = overviewFamily
     ? await loadProductPresentation(db.execute.bind(db) as unknown as Execute, product.id).catch(() => null)
     : null;
 
@@ -414,18 +440,20 @@ export async function getProductDetails(slug: string, organizationId?: number, o
     featureFlows,
     featureFlowErrors,
     scenarios: scenarios.map((scenario) => ({ ...scenario, evidence: decorateEvidence(scenario.evidence, source) })),
+    focusScenarios: focusScenarios?.map((scenario) => ({ ...scenario, evidence: decorateEvidence(scenario.evidence, source) })),
     releases,
     releaseTotal,
     changes: changes.map((change) => ({ ...change, evidence: decorateEvidence(change.evidence, source) })),
     reviewedChanges: reviewedChanges.map((change) => ({ ...change, evidence: decorateEvidence(change.evidence, source) })),
     behaviorChanges: annotateSuspectedRenames(behaviorChanges.map((change) => ({ ...change, before: decorateSubject(change.before, source), after: decorateSubject(change.after, source) }))),
+    behavioralReleaseIds,
     regressionTasks,
     foldedChanges: foldedChanges.map((change) => ({ ...change, before: decorateSubject(change.before, source), after: decorateSubject(change.after, source) })),
     coverage,
     completeness,
     scenarioStats: lightScenarios ? { total: scenarioTotal, manual: scenarioManual, countByFeature: scenarioCountByFeature } : undefined,
     evidencePathCount: scenarioEvidencePaths,
-    driftCount: features.filter((feature) => feature.staleSince).length + scenarios.filter((scenario) => scenario.staleSince).length,
+    driftCount: features.filter((feature) => feature.staleSince).length + (lightScenarios ? scenarioDrift : scenarios.filter((scenario) => scenario.staleSince).length),
   };
 }
 

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { evidenceItems } from "./evidence";
 import { buildFeatureConnections, type FeatureConnection, type ScenarioEvidenceRow } from "./feature-connections";
 import { clipFlowLabel } from "./flow-label";
 import { buildFeatureTree, type FeatureTreeItem } from "./feature-tree";
@@ -308,9 +309,9 @@ export function buildProductMap(features: FeatureRow[], scenarios: ScenarioRow[]
 function createProductMapKey(features: FeatureRow[], scenarios: ScenarioRow[]): string {
   const hash = createHash("sha1");
   hash.update(String(features.length));
-  for (const feature of features) hash.update(`${feature.id}:${feature.name}:${feature.parentId ?? ""}:${feature.summary.length};`);
+  for (const feature of features) hash.update(JSON.stringify([feature.id, feature.name, feature.parentId, feature.summary]));
   hash.update(String(scenarios.length));
-  for (const scenario of scenarios) hash.update(`${scenario.id}:${scenario.featureId}:${scenario.reference}:${scenario.category};`);
+  for (const scenario of scenarios) hash.update(JSON.stringify([scenario.id, scenario.featureId, scenario.reference, scenario.category, evidenceItems(scenario.evidence).map((item) => item.path)]));
   return hash.digest("hex");
 }
 

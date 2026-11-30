@@ -25,7 +25,7 @@ import { RemoveProductButton } from "@/components/remove-product-button";
 import { RepositoryTriggerSettings } from "@/components/repository-trigger-settings";
 import { listProductRepositoryTriggers } from "@/lib/analysis-trigger";
 import { defaultExecute } from "@/lib/db";
-import { getProductDetails } from "@/lib/product-details";
+import { getProductDetails, type ProductDetailsView } from "@/lib/product-details";
 import { productBasePath } from "@/lib/product-links";
 import { listProductMembers } from "@/lib/product-members";
 import { readProductDetailsCached, resolvePublicDemoProduct } from "@/lib/public-demo";
@@ -38,6 +38,11 @@ import { requireProductAccess } from "@/lib/product-access";
 export const dynamic = "force-dynamic";
 
 type ProductDetails = NonNullable<Awaited<ReturnType<typeof getProductDetails>>>;
+
+function detailsViewFor(view: string): ProductDetailsView {
+  if (view === "spec" || view === "changes" || view === "map") return view;
+  return ["overview", "notes", "journeys", "settings"].includes(view) ? "overview" : "changes";
+}
 
 /** 产品页主体：标题区、运行状态、视图 Tab 与视图内容；demo 与登录分支共用。 */
 function ProductPageBody({ productBase, view, mode, featureId, details, overview, actions, canEdit, writeAccess = "edit", showFeedback, showSettings, settings, locale = "zh-CN" }: {
@@ -57,7 +62,7 @@ function ProductPageBody({ productBase, view, mode, featureId, details, overview
   locale?: UiLocale;
 }) {
   // 漂移横幅直达第一个待核实条目所在功能；核实在规格工作台的功能详情页完成。
-  const driftFeatureId = details.driftCount > 0 ? driftTargetFeatureId(details.features, details.scenarios) : undefined;
+  const driftFeatureId = details.driftCount > 0 ? driftTargetFeatureId(details.features, details.focusScenarios ?? details.scenarios) : undefined;
   return (
     <>
       <div className="page-heading product-heading">
@@ -107,7 +112,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
     }
     const productBase = productBasePath(demo.organizationSlug, demo.slug);
     const demoView = view === "settings" ? "overview" : view;
-    const detailsView = demoView === "spec" || demoView === "changes" ? demoView : ["overview", "map", "notes", "journeys"].includes(demoView) ? "overview" : "changes";
+    const detailsView = detailsViewFor(demoView);
     const demoDetails = await readProductDetailsCached(demo.organizationId, demo.slug, detailsView, () => getProductDetails(slug, demo.organizationId, { view: detailsView }));
     if (!demoDetails) notFound();
     const demoOverview = buildProductOverview({ ...demoDetails, productBase }, locale);
@@ -120,7 +125,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   }
 
   const productBase = productBasePath(access.organization.slug, slug);
-  const detailsView = view === "spec" || view === "changes" ? view : ["overview", "map", "notes", "journeys", "settings"].includes(view) ? "overview" : "changes";
+  const detailsView = detailsViewFor(view);
   // 页面数据缓存（与匿名演示同一实例，键含组织 id）：概览的数据加载是秒级，视图切换不应每次全量重算。
   // 权限（canEdit 等）在缓存外单独计算，不受影响。
   const details = await readProductDetailsCached(access.product.organizationId, slug, detailsView, () =>

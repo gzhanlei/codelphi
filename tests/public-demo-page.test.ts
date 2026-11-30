@@ -82,6 +82,12 @@ describe("public demo product page (canonical org-qualified route)", () => {
     expect(html).not.toContain("?view=settings");
   });
 
+  it("loads the full-scenario profile for the map instead of the journey-only overview subset", async () => {
+    vi.mocked(resolvePublicDemoProduct).mockResolvedValue(demo);
+    await renderPage("default", "reporadar", { view: "map" });
+    expect(getProductDetails).toHaveBeenCalledWith("reporadar", 3, { view: "map" });
+  });
+
   it("no longer renders the generic product-source note in the page heading", async () => {
     vi.mocked(resolvePublicDemoProduct).mockResolvedValue(demo);
     const html = await renderPage("default", "reporadar");

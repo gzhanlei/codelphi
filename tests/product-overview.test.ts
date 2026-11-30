@@ -249,6 +249,19 @@ describe("product overview business domain grouping (Task 2)", () => {
     expect(overview.questionCapabilities[0].href).toBe("/products/o/salesbuddy?view=spec&feature=71");
   });
 
+  it("uses the dedicated focus rows when the visible scenario rows are only journey references", () => {
+    const input = {
+      productBase: "/products/default/radar",
+      product: { id: 1, slug: "radar", name: "Radar", description: "" },
+      features: [{ id: 1, name: "登录", displayName: "登录", summary: "OAuth", parentId: null, source: "generated" as const, verifiedAt: new Date("2026-11-01T00:00:00Z") }],
+      scenarios: [],
+      focusScenarios: [{ id: 9, featureId: 1, reference: "HP-1", context: "c", action: "a", outcome: "o", category: "happy" as const, source: "generated" as const, evidence: [], verifiedAt: null }],
+      releases: [], behaviorChanges: [], latestRun: { status: "succeeded" },
+    };
+    const overview = buildProductOverview(input);
+    expect(overview.focus.confirmations).toEqual([{ featureName: "登录", reason: "尚未人工确认" }]);
+  });
+
   it("keeps the flat legacy capabilities and question capabilities unchanged when no grouping exists", () => {
     const overview = buildProductOverview({
       productBase: "/products/default/radar",
@@ -331,6 +344,20 @@ describe("product overview quiet-release grouping", () => {
     }
     // 分组不改变统计口径：零变化不计入行为变化数量
     expect(overview.changeStats).toEqual({ added: 0, removed: 0, changed: 0, uncertain: 0 });
+  });
+
+  it("uses lightweight historical release ids for quiet grouping and prior-release navigation", () => {
+    const overview = buildProductOverview({
+      productBase: "/products/default/radar",
+      product: { id: 1, slug: "radar", name: "Radar", description: "" },
+      features: [], scenarios: [],
+      releases: [release(12, 10), release(11, 9), release(10, 8)],
+      behaviorChanges: [change(1, 12)],
+      behavioralReleaseIds: [12, 10],
+      latestRun: { status: "succeeded" },
+    });
+    expect(overview.timelineGroups.map((group) => group.kind)).toEqual(["single", "single", "single"]);
+    expect(overview.userImpact.priorBehavioralRelease).toMatchObject({ id: 10 });
   });
 
   it("keeps empty timelines empty", () => {

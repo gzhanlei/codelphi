@@ -214,6 +214,46 @@ describe("product detail view profiles", () => {
     expect(queries.some((sql) => sql.includes("FROM release_reviewed_items"))).toBe(false);
   });
 
+  it("keeps historical behavioral release ids separate from the latest release's detailed changes", async () => {
+    execute.mockImplementation(async (sql: string = "") => {
+      if (sql.includes("FROM products")) return [[product]];
+      if (sql.includes("FROM repositories")) return [[{ provider: "github", owner: "gzhanlei", name: "codelphi", defaultBranch: "main" }]];
+      if (sql.includes("FROM analysis_runs")) return [[{ status: "succeeded", errorMessage: null }]];
+      if (sql.includes("FROM features")) return [[{ id: 5, name: "Login", summary: "OAuth", parentId: null, source: "generated" }]];
+      if (sql.includes("FROM releases")) return [[
+        { id: 6, title: "v2", summary: "Latest", sha: "def", url: "", committedAt: new Date("2026-11-02T00:00:00Z"), specVersionId: 4 },
+        { id: 5, title: "v1", summary: "Earlier", sha: "abc", url: "", committedAt: new Date("2026-11-01T00:00:00Z"), specVersionId: 3 },
+      ]];
+      if (sql.includes("SELECT DISTINCT r.id AS releaseId")) return [[{ releaseId: 6 }, { releaseId: 5 }]];
+      return [[]];
+    });
+
+    const details = await getProductDetails("radar", 7, { view: "overview" });
+    expect(details?.behaviorChanges).toEqual([]);
+    expect(details?.behavioralReleaseIds).toEqual([6, 5]);
+  });
+
+  it("keeps drift, focus and evidence totals when no journey references a scenario", async () => {
+    const staleScenario = { id: 7, featureId: 5, reference: "ER-1", context: "c", action: "a", outcome: "o", category: "error", source: "manual", evidence: [{ path: "lib/login.ts" }], staleSince: new Date("2026-11-03T00:00:00Z"), verifiedAt: new Date("2026-11-01T00:00:00Z") };
+    execute.mockImplementation(async (sql: string = "") => {
+      if (sql.includes("FROM products")) return [[product]];
+      if (sql.includes("FROM repositories")) return [[{ provider: "github", owner: "gzhanlei", name: "codelphi", defaultBranch: "main" }]];
+      if (sql.includes("FROM analysis_runs")) return [[{ status: "succeeded", errorMessage: null }]];
+      if (sql.includes("FROM features")) return [[{ id: 5, name: "Login", summary: "OAuth", parentId: null, source: "generated" }]];
+      if (sql.includes("FROM releases")) return [[{ id: 6, title: "v1", summary: "Release", sha: "abc", url: "", committedAt: new Date("2026-11-01T00:00:00Z"), specVersionId: 3 }]];
+      if (sql.includes("COUNT(*) AS n")) return [[{ featureId: 5, n: 1, manual: 1, stale: 1 }]];
+      if (sql.includes("stale_since IS NOT NULL OR verified_at IS NULL")) return [[staleScenario]];
+      if (sql.includes("SELECT evidence FROM scenarios")) return [[{ evidence: staleScenario.evidence }]];
+      return [[]];
+    });
+
+    const details = await getProductDetails("radar", 7, { view: "overview" });
+    expect(details?.scenarios).toEqual([]);
+    expect(details?.driftCount).toBe(1);
+    expect(details?.focusScenarios).toEqual([expect.objectContaining({ id: 7, staleSince: staleScenario.staleSince })]);
+    expect(details?.evidencePathCount).toBe(1);
+  });
+
   it("loads the presentation only for the overview profile and treats a missing table as not generated", async () => {
     const presentationRow = {
       product_id: 4, spec_version_id: 3, language: "zh-CN", status: "generated", source: "generated", tagline: null,

@@ -120,6 +120,19 @@ describe("product map layout (B3.2 产品级合成)", () => {
     expect(map.stats.edgeCount).toBe(0);
   });
 
+  it("rebuilds when same-length summaries or scenario evidence paths change", () => {
+    const features = [feature(901, "登录", null, "AAAA"), feature(902, "导出")];
+    const scenarios = [scenario(901, 901, "HP-1", ["old.ts"]), scenario(902, 902, "HP-1", ["old.ts"])];
+    const first = buildProductMap(features, scenarios);
+    const second = buildProductMap(
+      [feature(901, "登录", null, "BBBB"), feature(902, "导出")],
+      [scenario(901, 901, "HP-1", ["new.ts"]), scenario(902, 902, "HP-1", ["new.ts"])],
+    );
+    expect(second.nodes.find((node) => node.id === 901)?.summary).toBe("BBBB");
+    expect(second.edges[0].sharedFiles[0].path).toBe("new.ts");
+    expect(second).not.toEqual(first);
+  });
+
   it("returns an empty map for a product without features", () => {
     const map = buildProductMap([], []);
     expect(map.nodes).toEqual([]);
