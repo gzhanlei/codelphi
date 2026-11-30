@@ -210,7 +210,9 @@ export async function upsertRelease(connection: PoolConnection, run: RunContext,
   const [changeRows] = await connection.execute("SELECT COUNT(*) AS count FROM changes WHERE release_id = ?", [releaseId]);
   const hasChanges = Number((changeRows as Array<{ count: number }>)[0]?.count ?? 0) > 0;
   if (hasChanges) {
-    await ensureRegressionTasks(connection, releaseId);
+    // 回归核对功能停止生成（2026-11-30 用户裁定）：143k 任务全 pending 零核对，无人消费。
+    // 恢复方式：取消注释下行即可（任务生成器与 UI 均保留）。
+    // await ensureRegressionTasks(connection, releaseId);
     return { releaseId, projections: [] };
   }
 
@@ -239,7 +241,8 @@ export async function upsertRelease(connection: PoolConnection, run: RunContext,
       [releaseId, item.featureName, item.description, JSON.stringify(item.evidence), sourceKey],
     );
   }
-  await ensureRegressionTasks(connection, releaseId);
+  // 回归核对功能停止生成（2026-11-30 用户裁定），理由同上；恢复方式：取消注释下行。
+  // await ensureRegressionTasks(connection, releaseId);
   return { releaseId, projections };
 }
 
