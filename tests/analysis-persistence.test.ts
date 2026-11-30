@@ -79,8 +79,8 @@ describe("analysis persistence guards", () => {
     const connection = connectionWithCount(1);
     const { projections } = await upsertRelease(connection, run, result, change, null, specChanges);
     expect(projections).toEqual([]);
-    // 回归任务生成停用（2026-11-30）：少一次 ensureRegressionTasks 的 execute
-    expect(connection.execute).toHaveBeenCalledTimes(6);
+    // 回归任务生成停用（2026-11-30）：ensureRegressionTasks 的多次 execute 不再发生
+    expect(connection.execute).toHaveBeenCalledTimes(4);
     expect(connection.execute).not.toHaveBeenCalledWith(expect.stringContaining("DELETE FROM changes WHERE release_id"), expect.anything());
     expect(connection.execute).not.toHaveBeenCalledWith(expect.stringContaining("INSERT INTO change_sources"), expect.anything());
   });
@@ -168,12 +168,13 @@ describe("analysis persistence guards", () => {
   });
 
   it("no longer generates scenario regression tasks (feature stopped 2026-11-30)", async () => {
-      await upsertRelease(connection, run, result, change, 12, specChanges);
-      expect(connection.execute).not.toHaveBeenCalledWith(
-        expect.stringContaining("INSERT IGNORE INTO regression_tasks"),
-        expect.anything(),
-      );
-    });
+    const connection = { execute: vi.fn(async () => [[{ id: 326 }]]) } as unknown as PoolConnection;
+    await upsertRelease(connection, run, result, change, 12, specChanges);
+    expect(connection.execute).not.toHaveBeenCalledWith(
+      expect.stringContaining("INSERT IGNORE INTO regression_tasks"),
+      expect.anything(),
+    );
+  });
 
   it("clears verification only when regenerated content actually changed (P1 transitions 1/2)", async () => {
     const connection = { execute: vi.fn(async () => [{}]) } as unknown as PoolConnection;
