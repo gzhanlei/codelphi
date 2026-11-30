@@ -258,6 +258,10 @@ export async function getProductDetails(slug: string, organizationId?: number, o
   const releases = releaseRowsOf(releaseRows[0]);
   const releaseTotal = Number((countRows[0] as Array<{ total: number }>)[0]?.total ?? 0);
   const loadReleaseOnlyData = view === undefined || view === "changes";
+  // overview 形态的裁剪：行为变更明细只加载最新 1 个发布（changeStats/changeGroups 只消费它），
+  // 「哪些发布有变化」改用轻量的 DISTINCT release_id 集合（时间线 quiet 判定只需要布尔）。
+  const latestReleaseIdOnly = view === "overview";
+  const behaviorReleaseIds = latestReleaseIdOnly && releases.length > 0 ? [releases[0].id] : releases.map((release) => release.id);
   const regressionReleaseIds = view === undefined ? undefined : releases.map((release) => release.id);
   // overview 形态的裁剪口径：能力卡、业务域卡与统计只需要场景计数和 journeys 引用的少量完整场景，
   // 不需要全量场景的读取与逐条证据装饰（spec 视图才渲染场景明细）。 journeys 引用从理解层行提取。
@@ -327,7 +331,7 @@ export async function getProductDetails(slug: string, organizationId?: number, o
     })() : timed("loadScenarios 全量", () => loadScenarios(features)),
     view === "spec" ? Promise.resolve([]) : timed("loadChanges", () => loadChanges(releases)),
     loadReleaseOnlyData ? timed("loadReviewedChanges", () => loadReviewedChanges(releases)) : Promise.resolve([]),
-    loadBehaviorChanges(releases),
+    timed("loadBehaviorChanges", () => loadBehaviorChanges(behaviorReleaseIds)),
     view === "spec" ? Promise.resolve([]) : loadRegressionTasks(product.id, defaultExecute, view === "overview" ? releases.slice(0, 1).map((release) => release.id) : regressionReleaseIds),
     loadReleaseOnlyData ? timed("loadFoldedChanges", () => loadFoldedChanges(releases)) : Promise.resolve([]),
   ]);
