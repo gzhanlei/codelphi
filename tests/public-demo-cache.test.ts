@@ -60,8 +60,12 @@ describe("public demo detail cache", () => {
     failNext = true;
     await expect(cached("product", loader)).resolves.toBe("value-1"); // 过期返回旧值，后台刷新失败
     await new Promise((resolve) => setTimeout(resolve, 0));
+    // 刷新失败 → 旧值续期一个完整 TTL（不对故障后端连续重试）
+    await expect(cached("product", loader)).resolves.toBe("value-1");
+    await new Promise((resolve) => setTimeout(resolve, 0)); // 等失败的后台刷新收敛
+    now += 11;
     failNext = false;
-    await expect(cached("product", loader)).resolves.toBe("value-2"); // 刷新失败不清缓存，下次过期再试
+    await expect(cached("product", loader)).resolves.toBe("value-2"); // 下次过期刷新成功
   });
 
   it("does not cache a failed read", async () => {
