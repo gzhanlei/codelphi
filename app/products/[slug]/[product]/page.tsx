@@ -127,7 +127,9 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
     getProductDetails(slug, access.product.organizationId, { view: detailsView }),
   );
   if (!details) notFound();
+  const overviewBuildStart = Date.now();
   const overview = buildProductOverview({ ...details, productBase, scenarioStats: (details as { scenarioStats?: never }).scenarioStats, evidencePathCount: (details as { evidencePathCount?: number }).evidencePathCount }, locale);
+  if (process.env.CODELPHI_PAGE_TIMING === "1") console.error(`[page-timing] buildProductOverview: ${Date.now() - overviewBuildStart}ms（含理解层视图构建）`);
   const isOrganizationMember = access.via === "organization";
   const isOwner = isOrganizationMember && access.role === "owner";
 
