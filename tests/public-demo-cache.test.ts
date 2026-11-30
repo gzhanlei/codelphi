@@ -7,10 +7,10 @@ describe("public demo detail cache", () => {
     const loader = vi.fn(async () => ({ value: "details" }));
 
     const [first, second] = await Promise.all([
-      cached("org-1:product:overview", loader),
-      cached("org-1:product:overview", loader),
+      cached.read("org-1:product:overview", loader),
+      cached.read("org-1:product:overview", loader),
     ]);
-    const third = await cached("org-1:product:overview", loader);
+    const third = await cached.read("org-1:product:overview", loader);
 
     expect(first).toEqual({ value: "details" });
     expect(second).toBe(first);
@@ -22,9 +22,9 @@ describe("public demo detail cache", () => {
     const cached = createPublicDemoCache({ ttlMs: 15_000 });
     const loader = vi.fn(async (key: string) => key);
 
-    const orgOne = await cached("org-1:product:overview", () => loader("org-1"));
-    const orgTwo = await cached("org-2:product:overview", () => loader("org-2"));
-    const changes = await cached("org-1:product:changes", () => loader("changes"));
+    const orgOne = await cached.read("org-1:product:overview", () => loader("org-1"));
+    const orgTwo = await cached.read("org-2:product:overview", () => loader("org-2"));
+    const changes = await cached.read("org-1:product:changes", () => loader("changes"));
 
     expect([orgOne, orgTwo, changes]).toEqual(["org-1", "org-2", "changes"]);
     expect(loader).toHaveBeenCalledTimes(3);
@@ -36,14 +36,14 @@ describe("public demo detail cache", () => {
     let generation = 1;
     const loader = vi.fn(async () => generation++);
 
-    await expect(cached("product", loader)).resolves.toBe(1);
+    await expect(cached.read("product", loader)).resolves.toBe(1);
     now += 11; // 过期：立即返回旧值，后台刷新
-    await expect(cached("product", loader)).resolves.toBe(1);
+    await expect(cached.read("product", loader)).resolves.toBe(1);
     // 后台刷新是异步的：让出事件循环等它完成
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(loader).toHaveBeenCalledTimes(2);
     // 刷新完成后再读：拿到新值
-    await expect(cached("product", loader)).resolves.toBe(2);
+    await expect(cached.read("product", loader)).resolves.toBe(2);
   });
 
   it("keeps serving the stale value when a background refresh fails", async () => {
@@ -55,20 +55,20 @@ describe("public demo detail cache", () => {
       return `value-${loader.mock.calls.length}`;
     });
 
-    await expect(cached("product", loader)).resolves.toBe("value-1");
+    await expect(cached.read("product", loader)).resolves.toBe("value-1");
     now += 11;
     failNext = true;
-    await expect(cached("product", loader)).resolves.toBe("value-1"); // 过期返回旧值，后台刷新失败
+    await expect(cached.read("product", loader)).resolves.toBe("value-1"); // 过期返回旧值，后台刷新失败
     await new Promise((resolve) => setTimeout(resolve, 0));
     // 刷新失败 → 旧值续期一个完整 TTL（不对故障后端连续重试）
-    await expect(cached("product", loader)).resolves.toBe("value-1");
+    await expect(cached.read("product", loader)).resolves.toBe("value-1");
     await new Promise((resolve) => setTimeout(resolve, 0)); // 等失败的后台刷新收敛
     now += 11;
     failNext = false;
     // SWR 语义：过期后的首次调用返回旧值并触发后台刷新，刷新完成后下一次调用拿到新值
-    await expect(cached("product", loader)).resolves.toBe("value-1");
+    await expect(cached.read("product", loader)).resolves.toBe("value-1");
     await new Promise((resolve) => setTimeout(resolve, 0));
-    await expect(cached("product", loader)).resolves.toBe("value-3");
+    await expect(cached.read("product", loader)).resolves.toBe("value-3");
   });
 
   it("does not cache a failed read", async () => {
@@ -77,8 +77,8 @@ describe("public demo detail cache", () => {
       .mockRejectedValueOnce(new Error("database unavailable"))
       .mockResolvedValueOnce("recovered");
 
-    await expect(cached("product", loader)).rejects.toThrow("database unavailable");
-    await expect(cached("product", loader)).resolves.toBe("recovered");
+    await expect(cached.read("product", loader)).rejects.toThrow("database unavailable");
+    await expect(cached.read("product", loader)).resolves.toBe("recovered");
     expect(loader).toHaveBeenCalledTimes(2);
   });
 });

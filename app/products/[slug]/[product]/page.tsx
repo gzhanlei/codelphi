@@ -28,7 +28,7 @@ import { defaultExecute } from "@/lib/db";
 import { getProductDetails } from "@/lib/product-details";
 import { productBasePath } from "@/lib/product-links";
 import { listProductMembers } from "@/lib/product-members";
-import { readPublicDemoCache, resolvePublicDemoProduct } from "@/lib/public-demo";
+import { readProductDetailsCached, resolvePublicDemoProduct } from "@/lib/public-demo";
 import { featureIdFromParam } from "@/lib/spec-editor-client";
 import { driftTargetFeatureId, featureHref } from "@/lib/spec-editor-ui";
 import { buildProductOverview, type ProductOverviewData } from "@/lib/product-overview";
@@ -108,7 +108,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
     const productBase = productBasePath(demo.organizationSlug, demo.slug);
     const demoView = view === "settings" ? "overview" : view;
     const detailsView = demoView === "spec" || demoView === "changes" ? demoView : ["overview", "map", "notes", "journeys"].includes(demoView) ? "overview" : "changes";
-    const demoDetails = await readPublicDemoCache(`${demo.organizationId}:${demo.slug}:${detailsView}`, () => getProductDetails(slug, demo.organizationId, { view: detailsView }));
+    const demoDetails = await readProductDetailsCached(demo.organizationId, demo.slug, detailsView, () => getProductDetails(slug, demo.organizationId, { view: detailsView }));
     if (!demoDetails) notFound();
     const demoOverview = buildProductOverview({ ...demoDetails, productBase }, locale);
     return (
@@ -123,7 +123,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   const detailsView = view === "spec" || view === "changes" ? view : ["overview", "map", "notes", "journeys", "settings"].includes(view) ? "overview" : "changes";
   // 页面数据缓存（与匿名演示同一实例，键含组织 id）：概览的数据加载是秒级，视图切换不应每次全量重算。
   // 权限（canEdit 等）在缓存外单独计算，不受影响。
-  const details = await readPublicDemoCache(`${access.product.organizationId}:${slug}:${detailsView}`, () =>
+  const details = await readProductDetailsCached(access.product.organizationId, slug, detailsView, () =>
     getProductDetails(slug, access.product.organizationId, { view: detailsView }),
   );
   if (!details) notFound();

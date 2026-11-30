@@ -9,9 +9,18 @@ interface PublicDemoCacheEntry {
 
 /** stale-while-revalidate：过期后立即返回旧值并后台刷新，读者不等待重算（热容器重算秒级，冷启动更久）。
  *  刷新失败时保留旧值继续服务（下次过期再试）；冷启动（无旧值）才真正等待。 */
-export function createPublicDemoCache({ ttlMs = 300_000, now = Date.now }: { ttlMs?: number; now?: () => number } = {}) {
+export function createPublicDemoCache({ ttlMs = 86_400_000, now = Date.now }: { ttlMs?: number; now?: () => number } = {}) {
   const entries = new Map<string, PublicDemoCacheEntry>();
-  return async function cached<T>(key: string, loader: () => Promise<T>): Promise<T> {
+  return {
+    invalidateByProduct(organizationId: number, slug: string): void {
+      const prefix = `${organizationId}:${slug}:`;
+      for (const key of [...entries.keys()]) if (key.startsWith(prefix)) entries.delete(key);
+    },
+    async read<T>(key: string, loader: () => Promise<T>): Promise<T> {
+      return cached(key, loader);
+    },
+  };
+  async function cached<T>(key: string, loader: () => Promise<T>): Promise<T> {
     const existing = entries.get(key);
     // 只等冷启动的首次加载；后台刷新期间（旧值已在）继续返回旧值，不让读者等刷新
     if (existing?.pending && existing.value === undefined) return existing.pending as Promise<T>;
@@ -50,7 +59,23 @@ export function createPublicDemoCache({ ttlMs = 300_000, now = Date.now }: { ttl
   };
 }
 
-export const readPublicDemoCache = createPublicDemoCache();
+const productDetailsCache = createPublicDemoCache();
+
+/** 产品页数据的读取入口（带失效）。数据未变更时缓存持续有效，不做无谓重算。 */
+export function readProductDetailsCached<T>(organizationId: number, slug: string, view: string, loader: () => Promise<T>): Promise<T> {
+  return productDetailsCache.read(`${organizationId}:${slug}:${view}`, loader);
+}
+
+/** 账本数据变更后调用：清掉该产品的全部页面数据缓存（下一次请求重算一次，之后重新稳定）。 */
+export function invalidateProductPageCache(organizationId: number, slug: string): void {
+  productDetailsCache.invalidateByProduct(organizationId, slug);
+}
+
+/** 兼容旧引用（匿名演示路径）。 */
+export const readPublicDemoCache = {
+  read: <T>(key: string, loader: () => Promise<T>) => productDetailsCache.read(key, loader),
+  invalidateByProduct: (organizationId: number, slug: string) => productDetailsCache.invalidateByProduct(organizationId, slug),
+};
 
 /** 产品自身标记的公开演示（产品设置页开关）。 */
 export async function isPublicDemoProduct(slug: string): Promise<boolean> {
