@@ -45,6 +45,7 @@ import { requestStructuredCompletion } from "./ai";
 import { loadNoteByRelease, loadBlockViews } from "./release-notes-service";
 import { ensureRegressionTasks } from "./regression-tasks";
 import { PRESENTATION_CALL_KIND, schedulePresentationRefresh } from "./product-presentation-service";
+import { invalidateProductPageCache } from "./public-demo";
 
 export interface RunContext {
   id: number;
@@ -362,6 +363,7 @@ export async function saveResult(run: RunContext, result: AnalysisResult, change
     const { activate, supersededBy, ...saved } = await saveResultInTransaction(connection, run, result, change, affectedKeys, coverage, behaviorLinks);
     await connection.commit();
     committed = true;
+    if (activate) invalidateProductPageCache(run.organizationId, run.productSlug);
     if (!activate) throw new Error(`Analysis superseded by run ${supersededBy}`);
     return saved;
   } catch (error) {

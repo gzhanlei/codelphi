@@ -5,22 +5,21 @@ interface PublicDemoCacheEntry {
   value?: unknown;
   expiresAt?: number;
   pending?: Promise<unknown>;
+  generation: number;
 }
 
 /** stale-while-revalidate：过期后立即返回旧值并后台刷新，读者不等待重算（热容器重算秒级，冷启动更久）。
- *  刷新失败时保留旧值继续服务（下次过期再试）；冷启动（无旧值）才真正等待。 */
-export function createPublicDemoCache({ ttlMs = 86_400_000, now = Date.now }: { ttlMs?: number; now?: () => number } = {}) {
+ *  刷新失败时保留旧值并短退避；冷启动（无旧值）才真正等待。 */
+export function createPublicDemoCache({ ttlMs = 86_400_000, failureRetryMs = 60_000, now = Date.now }: { ttlMs?: number; failureRetryMs?: number; now?: () => number } = {}) {
   const entries = new Map<string, PublicDemoCacheEntry>();
   return {
     invalidateByProduct(organizationId: number, slug: string): void {
-      // 失效 = 立即过期但保留旧值：下一次读取走 stale-while-revalidate（返回旧数据 + 后台重建），
-      // 发布后的第一次点击不等全量重算。
+      // 失效 = 立即过期但保留旧值；代际递增使失效前启动的刷新不能回写。
       const prefix = `${organizationId}:${slug}:`;
       for (const key of [...entries.keys()]) {
         if (!key.startsWith(prefix)) continue;
         const entry = entries.get(key);
-        if (entry?.value !== undefined) entries.set(key, { value: entry.value, expiresAt: now() - 1 });
-        else entries.delete(key);
+        entries.set(key, { value: entry?.value, expiresAt: now() - 1, generation: (entry?.generation ?? 0) + 1 });
       }
     },
     async read<T>(key: string, loader: () => Promise<T>): Promise<T> {
@@ -29,39 +28,38 @@ export function createPublicDemoCache({ ttlMs = 86_400_000, now = Date.now }: { 
   };
   async function cached<T>(key: string, loader: () => Promise<T>): Promise<T> {
     const existing = entries.get(key);
-    // 只等冷启动的首次加载；后台刷新期间（旧值已在）继续返回旧值，不让读者等刷新
     if (existing?.pending && existing.value === undefined) return existing.pending as Promise<T>;
-    if (existing && existing.expiresAt !== undefined && existing.expiresAt > now()) return existing.value as T;
-    // 有旧值：立即返回，后台刷新（刷新期间后续请求复用同一 pending，不重复触发加载）
+    if (existing?.pending) return existing.value as T;
+    if (existing && existing.value !== undefined && existing.expiresAt !== undefined && existing.expiresAt > now()) return existing.value as T;
     if (existing && existing.value !== undefined) {
       const staleValue = existing.value;
+      const generation = existing.generation;
       const pending = loader().then(
         (value) => {
-          entries.set(key, { value, expiresAt: now() + ttlMs });
+          if (entries.get(key)?.generation === generation) entries.set(key, { value, expiresAt: now() + ttlMs, generation });
           return value;
         },
         () => {
-          // 刷新失败：保留旧值继续服务，清掉 pending 让下次过期再试
           const entry = entries.get(key);
-          if (entry?.value !== undefined) entries.set(key, { value: entry.value, expiresAt: now() + ttlMs });
-          else entries.delete(key);
+          if (entry?.generation === generation) entries.set(key, { value: staleValue, expiresAt: now() + failureRetryMs, generation });
         },
       );
-      entries.set(key, { pending, value: staleValue, expiresAt: now() + ttlMs });
+      entries.set(key, { pending, value: staleValue, expiresAt: now() + failureRetryMs, generation });
       return staleValue as T;
     }
 
+    const generation = existing?.generation ?? 0;
     const pending = loader().then(
       (value) => {
-        entries.set(key, { value, expiresAt: now() + ttlMs });
+        if ((entries.get(key)?.generation ?? 0) === generation) entries.set(key, { value, expiresAt: now() + ttlMs, generation });
         return value;
       },
       (error: unknown) => {
-        entries.delete(key);
+        if ((entries.get(key)?.generation ?? 0) === generation) entries.delete(key);
         throw error;
       },
     );
-    entries.set(key, { pending });
+    entries.set(key, { pending, generation });
     return pending;
   };
 }
@@ -76,6 +74,12 @@ export function readProductDetailsCached<T>(organizationId: number, slug: string
 /** 账本数据变更后调用：清掉该产品的全部页面数据缓存（下一次请求重算一次，之后重新稳定）。 */
 export function invalidateProductPageCache(organizationId: number, slug: string): void {
   productDetailsCache.invalidateByProduct(organizationId, slug);
+}
+
+export async function invalidateProductPageCacheById(productId: number): Promise<void> {
+  const [rows] = await getDb().execute("SELECT organization_id AS organizationId, slug FROM products WHERE id = ?", [productId]);
+  const product = (rows as Array<{ organizationId: number; slug: string }>)[0];
+  if (product) invalidateProductPageCache(Number(product.organizationId), product.slug);
 }
 
 /** 兼容旧引用（匿名演示路径）。 */

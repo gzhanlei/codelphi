@@ -8,10 +8,12 @@ import { behavioralPathsOf } from "../lib/patch-scan";
 
 // saveResult 经 getDb().getConnection() 自取事务连接：mock db 模块注入 stub 连接。
 const dbMock = vi.hoisted(() => ({ connection: undefined as unknown }));
+const { invalidateProductPageCache } = vi.hoisted(() => ({ invalidateProductPageCache: vi.fn() }));
 vi.mock("../lib/db", () => ({
   getDb: () => ({ execute: vi.fn(), getConnection: async () => dbMock.connection }),
   defaultExecute: async () => [[]],
 }));
+vi.mock("../lib/public-demo", () => ({ invalidateProductPageCache }));
 
 const run: RunContext = { id: 2, repositoryId: 3, productId: 4, owner: "gzhanlei", name: "radar", beforeSha: null, afterSha: "sha-2", connectionId: null, provider: "github", organizationId: 1, productSlug: "radar", productName: "Radar" };
 const result: MergeResult = {
@@ -91,6 +93,7 @@ describe("saveResultInTransaction", () => {
     expect((direct as unknown as { release: ReturnType<typeof vi.fn> }).release).not.toHaveBeenCalled();
     expect(viaWrapper.beginTransaction).toHaveBeenCalledTimes(1);
     expect(viaWrapper.commit).toHaveBeenCalledTimes(1);
+    expect(invalidateProductPageCache).toHaveBeenCalledWith(run.organizationId, run.productSlug);
   });
 
   it("rolls back nothing itself: an error thrown inside reaches the caller after nothing was committed", async () => {

@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const { verifyApiKey, consumeRateLimit, publishProposal, loadPublishTarget, recordProposalRejection, execute } = vi.hoisted(() => ({
+const { verifyApiKey, consumeRateLimit, publishProposal, loadPublishTarget, recordProposalRejection, invalidateProductPageCache, execute } = vi.hoisted(() => ({
   verifyApiKey: vi.fn(),
   consumeRateLimit: vi.fn(),
   publishProposal: vi.fn(),
   loadPublishTarget: vi.fn(),
   recordProposalRejection: vi.fn(),
+  invalidateProductPageCache: vi.fn(),
   execute: vi.fn(),
 }));
 
@@ -14,6 +15,7 @@ vi.mock("@/lib/db", () => ({ getDb: () => ({ execute }) }));
 vi.mock("@/lib/mcp/api-keys", () => ({ verifyApiKey }));
 vi.mock("@/lib/rate-limit", () => ({ consumeRateLimit }));
 vi.mock("@/lib/client-proposal/publish", () => ({ publishProposal, loadPublishTarget, recordProposalRejection, ProposalRejection: class extends Error { code: string; details: unknown; status: number; constructor(code: string, message: string, details: unknown = null, status = 409) { super(message); this.code = code; this.details = details; this.status = status; this.name = "ProposalRejection"; } } }));
+vi.mock("@/lib/public-demo", () => ({ invalidateProductPageCache }));
 
 const { POST } = await import("../app/api/products/[slug]/analysis-proposals/route");
 const { sealProposal } = await import("../lib/client-proposal/contract");
@@ -110,6 +112,7 @@ describe("POST /api/products/[slug]/analysis-proposals", () => {
     expect(await response.json()).toEqual(receipt);
     expect(loadPublishTarget).toHaveBeenCalledWith(expect.anything(), "acme", 2);
     expect(publishProposal).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ proposalHash: expect.stringMatching(/^sha256:/) }), target);
+    expect(invalidateProductPageCache).toHaveBeenCalledWith(2, "acme");
     expect(recordProposalRejection).not.toHaveBeenCalled();
   });
 

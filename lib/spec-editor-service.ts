@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { PoolConnection } from "mysql2/promise";
 import { getDb } from "./db";
+import { invalidateProductPageCacheById } from "./public-demo";
 import { FeatureParentError, featureInputSchema, nextScenarioReference, scenarioInputSchema, assertFeatureParent } from "./spec-editor";
 
 type Executor = Pick<PoolConnection, "execute">;
@@ -87,7 +88,7 @@ function assertNameChangeAllowed(feature: { name: string; source: "generated" | 
 export async function createFeature(slug: string, value: unknown, organizationId?: number, editorSub?: string) {
   const input = featureInputSchema.parse(value);
   const product = await requireProduct(slug, organizationId);
-  return withTransaction(async (connection) => {
+  const created = await withTransaction(async (connection) => {
     const features = await activeFeatures(product.id, connection, true);
     assertFeatureParent(features, null, input.parentId);
     const [result] = await connection.execute(
@@ -96,12 +97,15 @@ export async function createFeature(slug: string, value: unknown, organizationId
     );
     return { id: Number((result as { insertId: number }).insertId), name: input.name, displayName: input.displayName ?? null, summary: input.summary, parentId: input.parentId, source: "manual" };
   });
+  await invalidateProductPageCacheById(product.id);
+  return created;
 }
 
 export async function updateFeature(id: number, value: unknown, organizationId?: number, editorSub?: string) {
   const input = featureInputSchema.parse(value);
-  return withTransaction(async (connection) => {
-    const productId = await featureProductId(id, connection, organizationId);
+  let productId = 0;
+  const updated = await withTransaction(async (connection) => {
+    productId = await featureProductId(id, connection, organizationId);
     const features = await activeFeatures(productId, connection, true);
     const feature = await requireFeature(id, connection, organizationId);
     assertNameChangeAllowed(feature, input.name);
@@ -122,29 +126,37 @@ export async function updateFeature(id: number, value: unknown, organizationId?:
     if ((result as { affectedRows: number }).affectedRows === 0) throw new SpecEditorError(404, "功能不存在或已删除");
     return { id, name: input.name, displayName: nextDisplayName, summary: input.summary, parentId: input.parentId, source: presentationOnly ? feature.source : "manual" };
   });
+  await invalidateProductPageCacheById(productId);
+  return updated;
 }
 
 export async function deleteFeature(id: number, organizationId?: number, editorSub?: string) {
-  return withTransaction(async (connection) => {
-    const productId = await featureProductId(id, connection, organizationId);
+  let productId = 0;
+  const deleted = await withTransaction(async (connection) => {
+    productId = await featureProductId(id, connection, organizationId);
     await connection.execute("SELECT id FROM features WHERE product_id = ? FOR UPDATE", [productId]);
     await connection.execute("UPDATE features SET parent_id = NULL, source = 'manual' WHERE parent_id = ? AND active = 1", [id]);
     await connection.execute("UPDATE features SET active = 0, source = 'manual', last_edited_by = ?, last_edited_at = NOW(3) WHERE id = ?", [editorSub ?? null, id]);
     await connection.execute("UPDATE scenarios SET active = 0, source = 'manual', last_edited_by = ?, last_edited_at = NOW(3) WHERE feature_id = ?", [editorSub ?? null, id]);
     return { status: "deleted" };
   });
+  await invalidateProductPageCacheById(productId);
+  return deleted;
 }
 
 export async function createScenario(featureId: number, value: unknown, organizationId?: number, editorSub?: string) {
   const input = scenarioInputSchema.parse(value);
-  return withTransaction(async (connection) => {
+  let productId = 0;
+  const created = await withTransaction(async (connection) => {
     const [features] = await connection.execute(
       organizationId === undefined
-        ? "SELECT id FROM features WHERE id = ? AND active = 1 FOR UPDATE"
-        : "SELECT id FROM features WHERE id = ? AND active = 1 AND product_id IN (SELECT id FROM products WHERE organization_id = ?) FOR UPDATE",
+        ? "SELECT id, product_id AS productId FROM features WHERE id = ? AND active = 1 FOR UPDATE"
+        : "SELECT id, product_id AS productId FROM features WHERE id = ? AND active = 1 AND product_id IN (SELECT id FROM products WHERE organization_id = ?) FOR UPDATE",
       organizationId === undefined ? [featureId] : [featureId, organizationId],
     );
-    if ((features as unknown[]).length === 0) throw new SpecEditorError(404, "功能不存在或已删除");
+    const feature = (features as Array<{ id: number; productId: number }>)[0];
+    if (!feature) throw new SpecEditorError(404, "功能不存在或已删除");
+    productId = Number(feature.productId);
     const [rows] = await connection.execute("SELECT reference FROM scenarios WHERE feature_id = ?", [featureId]);
     const reference = nextScenarioReference(input.category, (rows as Array<{ reference: string }>).map((row) => row.reference));
     const [result] = await connection.execute(
@@ -154,32 +166,38 @@ export async function createScenario(featureId: number, value: unknown, organiza
     );
     return { id: Number((result as { insertId: number }).insertId), reference, ...input, source: "manual" };
   });
+  await invalidateProductPageCacheById(productId);
+  return created;
 }
 
 async function requireScenario(id: number, organizationId?: number) {
   const [rows] = await getDb().execute(
     organizationId === undefined
-      ? "SELECT id FROM scenarios WHERE id = ? AND active = 1"
-      : "SELECT id FROM scenarios WHERE id = ? AND active = 1 AND feature_id IN (SELECT id FROM features WHERE product_id IN (SELECT id FROM products WHERE organization_id = ?))",
+      ? "SELECT scenarios.id, features.product_id AS productId FROM scenarios JOIN features ON features.id = scenarios.feature_id WHERE scenarios.id = ? AND scenarios.active = 1"
+      : "SELECT scenarios.id, features.product_id AS productId FROM scenarios JOIN features ON features.id = scenarios.feature_id WHERE scenarios.id = ? AND scenarios.active = 1 AND features.product_id IN (SELECT id FROM products WHERE organization_id = ?)",
     organizationId === undefined ? [id] : [id, organizationId],
   );
-  if ((rows as unknown[]).length === 0) throw new SpecEditorError(404, "场景不存在或已删除");
+  const scenario = (rows as Array<{ id: number; productId: number }>)[0];
+  if (!scenario) throw new SpecEditorError(404, "场景不存在或已删除");
+  return scenario;
 }
 
 export async function updateScenario(id: number, value: unknown, organizationId?: number, editorSub?: string) {
   const input = scenarioInputSchema.parse(value);
-  await requireScenario(id, organizationId);
+  const scenario = await requireScenario(id, organizationId);
   const [result] = await getDb().execute(
     // P1：修订 ≠ 核实（同 updateFeature 注释）。
     "UPDATE scenarios SET context = ?, action = ?, outcome = ?, category = ?, source = 'manual', verified_at = NULL, verified_by = NULL, last_edited_by = ?, last_edited_at = NOW(3) WHERE id = ? AND active = 1",
     [input.context, input.action, input.outcome, input.category, editorSub ?? null, id],
   );
   if ((result as { affectedRows: number }).affectedRows === 0) throw new SpecEditorError(404, "场景不存在或已删除");
+  await invalidateProductPageCacheById(scenario.productId);
   return { id, ...input, source: "manual" };
 }
 
 export async function deleteScenario(id: number, organizationId?: number, editorSub?: string) {
-  await requireScenario(id, organizationId);
+  const scenario = await requireScenario(id, organizationId);
   await getDb().execute("UPDATE scenarios SET active = 0, source = 'manual', last_edited_by = ?, last_edited_at = NOW(3) WHERE id = ?", [editorSub ?? null, id]);
+  await invalidateProductPageCacheById(scenario.productId);
   return { status: "deleted" };
 }

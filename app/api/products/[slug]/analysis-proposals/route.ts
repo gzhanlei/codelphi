@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db";
 import { ProposalContractError, parseProposal } from "@/lib/client-proposal/contract";
 import { loadPublishTarget, ProposalRejection, publishProposal, recordProposalRejection } from "@/lib/client-proposal/publish";
 import { scanServer } from "@/lib/privacy-scan";
+import { invalidateProductPageCache } from "@/lib/public-demo";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -82,6 +83,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ sl
       });
     }
     const receipt = await publishProposal(db, proposal, target);
+    invalidateProductPageCache(target.organizationId, target.productSlug);
     return NextResponse.json(receipt, { status: 200 });
   } catch (error) {
     if (error instanceof ProposalRejection) return await reject(error.code, error.message, error.status, error.details);

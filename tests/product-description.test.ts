@@ -3,16 +3,22 @@ import { updateProductDescription } from "../lib/product-description";
 import { descriptionUpdateSchema } from "../lib/product-input";
 
 const execute = vi.fn();
+const { invalidateProductPageCache } = vi.hoisted(() => ({ invalidateProductPageCache: vi.fn() }));
 vi.mock("../lib/db", () => ({ getDb: () => ({ execute }) }));
+vi.mock("../lib/public-demo", () => ({ invalidateProductPageCache }));
 
 describe("product description update", () => {
-  beforeEach(() => execute.mockReset());
+  beforeEach(() => {
+    execute.mockReset();
+    invalidateProductPageCache.mockReset();
+  });
 
   it("writes the manual description, clears generated evidence, and scopes by workspace", async () => {
     execute.mockResolvedValueOnce([[{ id: 3 }]]);
     await expect(updateProductDescription("salesbuddy", 7, "销售助手")).resolves.toEqual({ id: 3, description: "销售助手" });
     expect(execute).toHaveBeenNthCalledWith(1, "SELECT id FROM products WHERE slug = ? AND organization_id = ?", ["salesbuddy", 7]);
     expect(execute).toHaveBeenNthCalledWith(2, "UPDATE products SET description = ?, description_source = 'manual', description_evidence = NULL WHERE id = ?", ["销售助手", 3]);
+    expect(invalidateProductPageCache).toHaveBeenCalledWith(7, "salesbuddy");
   });
 
   it("returns null when the product is missing in the workspace", async () => {

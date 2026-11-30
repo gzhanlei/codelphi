@@ -3,12 +3,15 @@ import { findProductByOldSlug, updateProductIdentity } from "../lib/product-rena
 import { productUpdateSchema } from "../lib/product-input";
 
 const execute = vi.fn();
+const { invalidateProductPageCache } = vi.hoisted(() => ({ invalidateProductPageCache: vi.fn() }));
 vi.mock("../lib/db", () => ({ getDb: () => ({ execute }) }));
+vi.mock("../lib/public-demo", () => ({ invalidateProductPageCache }));
 
 describe("product rename", () => {
   beforeEach(() => {
     execute.mockReset();
     execute.mockResolvedValue([[], []]);
+    invalidateProductPageCache.mockReset();
   });
 
   it("renames the display name without touching the slug history", async () => {
@@ -27,6 +30,8 @@ describe("product rename", () => {
     expect(execute).toHaveBeenNthCalledWith(3, "UPDATE products SET name = COALESCE(?, name), slug = COALESCE(?, slug), is_public_demo = COALESCE(?, is_public_demo), output_language = COALESCE(?, output_language) WHERE id = ?", [null, "codelphi", null, null, 3]);
     expect(execute).toHaveBeenNthCalledWith(4, "DELETE FROM product_slug_history WHERE old_slug = ? AND product_id = ?", ["codelphi", 3]);
     expect(execute).toHaveBeenNthCalledWith(5, "INSERT INTO product_slug_history (product_id, old_slug) VALUES (?, ?) ON DUPLICATE KEY UPDATE product_id = VALUES(product_id), changed_at = CURRENT_TIMESTAMP(3)", [3, "radar"]);
+    expect(invalidateProductPageCache).toHaveBeenNthCalledWith(1, 7, "radar");
+    expect(invalidateProductPageCache).toHaveBeenNthCalledWith(2, 7, "codelphi");
   });
 
   it("rejects a slug already taken by another product in the same workspace", async () => {

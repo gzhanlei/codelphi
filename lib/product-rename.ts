@@ -1,4 +1,5 @@
 import { getDb } from "./db";
+import { invalidateProductPageCache } from "./public-demo";
 import type { OutputLanguage } from "./analysis-language";
 
 export type ProductRenameResult =
@@ -56,6 +57,8 @@ export async function updateProductIdentity(slug: string, organizationId: number
     );
   }
 
+  invalidateProductPageCache(organizationId, product.slug);
+  if (slugChanged && nextSlug) invalidateProductPageCache(organizationId, nextSlug);
   return { status: "updated", id: Number(product.id), name: nextName ?? product.name, slug: slugChanged ? nextSlug! : product.slug };
 }
 
