@@ -142,6 +142,10 @@ function foldedDiffOptions(behavioral: Set<string> | undefined, before: VersionI
 }
 
 /** 逐发布重算被等价判定折叠的差异（落库行只有变化，折叠项不落库，现算是唯一完整口径）。 */
+// 折叠差异按发布缓存：输入（版本快照 + spec_changes append-only + 行为文件集）不可变，结果幂等。
+// 上限 400 个发布（FIFO）。changes 页的重复访问不再重读 20 个版本快照与逐发布 diff。
+const foldedByRelease = new Map<number, FoldedBehaviorChangeRow[]>();
+
 async function loadFoldedChanges(releases: ReleaseRow[]): Promise<FoldedBehaviorChangeRow[]> {
   const foldStarted = PAGE_TIMING ? Date.now() : 0;
   const versionIds = [...new Set(releases.map((release) => release.specVersionId).filter((id): id is number => id !== null))];
@@ -162,9 +166,15 @@ async function loadFoldedChanges(releases: ReleaseRow[]): Promise<FoldedBehavior
   const behavioralByRelease = await stageOf("behavioralPaths")(() => loadBehavioralPathsByRelease(releases.map((release) => release.id)));
   const folded: FoldedBehaviorChangeRow[] = [];
   const diffStarted = PAGE_TIMING ? Date.now() : 0;
-  let syntheticId = 0;
+  let cachedItems = 0;
   for (const release of releases) {
     if (release.specVersionId === null) continue;
+    const hit = foldedByRelease.get(release.id);
+    if (hit) {
+      cachedItems += hit.length;
+      folded.push(...hit);
+      continue;
+    }
     const base = baseMap.get(release.specVersionId);
     const behavioral = behavioralByRelease.get(release.id);
     const baseFeatures = base === null || base === undefined ? null : featureMap.get(base) ?? null;
@@ -173,9 +183,10 @@ async function loadFoldedChanges(releases: ReleaseRow[]): Promise<FoldedBehavior
       featureMap.get(release.specVersionId) ?? [],
       foldedDiffOptions(behavioral, base === null || base === undefined ? undefined : identityMap.get(base), identityMap.get(release.specVersionId)),
     );
+    const items: FoldedBehaviorChangeRow[] = [];
     for (const item of outcome.folded) {
-      folded.push({
-        id: --syntheticId,
+      items.push({
+        id: 0,
         releaseId: release.id,
         kind: "changed",
         entityType: item.entityType,
@@ -187,9 +198,20 @@ async function loadFoldedChanges(releases: ReleaseRow[]): Promise<FoldedBehavior
         reason: item.reason,
       });
     }
+    foldedByRelease.set(release.id, items);
+    cachedItems += items.length;
+    folded.push(...items);
   }
-  if (PAGE_TIMING) console.error(`[page-timing] folded.diff 循环: ${Date.now() - diffStarted}ms（${releases.length} 发布，folded ${folded.length} 条）`);
+  // 合成 id 在组装后统一编号（缓存命中的条目同样参与，负数 id 不与真实 changes 冲突）
+  let syntheticId = 0;
+  for (const item of folded) item.id = --syntheticId;
+  if (PAGE_TIMING) console.error(`[page-timing] folded.diff 循环: ${Date.now() - diffStarted}ms（${releases.length} 发布，其中缓存复用 ${cachedItems} 条 folded）`);
   if (PAGE_TIMING) console.error(`[page-timing] folded 总计: ${Date.now() - foldStarted}ms`);
+  while (foldedByRelease.size > 400) {
+    const oldest = foldedByRelease.keys().next().value;
+    if (oldest === undefined) break;
+    foldedByRelease.delete(oldest);
+  }
   return folded;
 }
 
