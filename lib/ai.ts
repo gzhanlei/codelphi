@@ -53,6 +53,8 @@ export const analysisSchema = z.object({
   features: z.array(z.object({
     name: z.string().min(1).max(191),
     summary: z.string().min(1).max(4_000),
+    // 能力域分组：值 = 父功能的 specFeatureKey（父行须出现在同一批 features 里，排在子行之前）。
+    parentKey: z.string().min(1).max(191).nullable().optional(),
     scenarios: z.array(scenarioSchema).max(40),
   })).max(50),
 });

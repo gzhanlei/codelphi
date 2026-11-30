@@ -84,7 +84,7 @@ export async function assertLatestRun(connection: PoolConnection, run: RunContex
   if (latestRunId !== run.id) throw new Error(`Analysis superseded by run ${latestRunId}`);
 }
 
-async function upsertFeature(connection: PoolConnection, run: RunContext, feature: AnalysisResult["features"][number], identities: VersionIdentityPlan | null) {
+async function upsertFeature(connection: PoolConnection, run: RunContext, feature: AnalysisResult["features"][number], identities: VersionIdentityPlan | null): Promise<number> {
   // 身份列接在列清单和参数的末尾，前面三个的位置不变。身份是规格版本算出来的那份，不在工作台另算。
   const [featureResult] = await connection.execute(
     `INSERT INTO features (product_id, name, summary, source, active, identity_key)
@@ -118,6 +118,7 @@ async function upsertFeature(connection: PoolConnection, run: RunContext, featur
       [featureId, scenario.reference, scenario.context, scenario.action, scenario.outcome, scenario.category, scenario.step ?? null, JSON.stringify(scenario.evidence), scenarioIdentityColumn(identities, feature.name, scenario.reference)],
     );
   }
+  return featureId;
 }
 
 /**
@@ -140,7 +141,31 @@ export async function upsertGeneratedSpec(connection: PoolConnection, run: RunCo
      SET s.active = 0 WHERE f.product_id = ? AND s.source = 'generated'`,
     [run.productId],
   );
-  for (const feature of features) await upsertFeature(connection, run, feature, identities);
+  const featureIdsByName = new Map<string, number>();
+  for (const feature of features) {
+    const featureId = await upsertFeature(connection, run, feature, identities);
+    featureIdsByName.set(specFeatureKeyOf(feature.name), featureId);
+  }
+  // 能力域分组（parentKey = 父功能的 specFeatureKey）：全部行 upsert 完成后按名字解析父 id，
+  // 把层级写回工作表（业务域卡、spec 树与地图的层级展示都消费 features.parent_id）。
+  const parentWanted = features.filter((feature) => feature.parentKey);
+  if (parentWanted.length > 0) {
+    let resolved = 0;
+    for (const feature of parentWanted) {
+      const parentId = featureIdsByName.get(specFeatureKeyOf(feature.parentKey!));
+      const ownId = featureIdsByName.get(specFeatureKeyOf(feature.name));
+      if (parentId === undefined || ownId === undefined || parentId === ownId) continue;
+      await connection.execute("UPDATE features SET parent_id = ? WHERE id = ? AND active = 1", [parentId, ownId]);
+      resolved += 1;
+    }
+    if (resolved !== parentWanted.length) {
+      console.error(`[analysis] parent 分组解析不完整：${resolved}/${parentWanted.length}（缺失引用按未分组保留）`);
+    }
+  }
+}
+
+function specFeatureKeyOf(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
 export async function upsertRelease(connection: PoolConnection, run: RunContext, result: AnalysisResult, change: ChangeContext, specVersionId: number | null = null, specChanges: ReleaseChangeFact[] = [], baselineFeatures: SpecFeature[] | null = null, options: { activate?: boolean } = {}): Promise<{ releaseId: number; projections: ReleaseChangeProjection[] }> {
