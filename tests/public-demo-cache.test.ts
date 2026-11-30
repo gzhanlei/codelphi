@@ -65,7 +65,7 @@ describe("public demo detail cache", () => {
     await new Promise((resolve) => setTimeout(resolve, 0)); // 等失败的后台刷新收敛
     now += 11;
     failNext = false;
-    await expect(cached("product", loader)).resolves.toBe("value-2"); // 下次过期刷新成功
+    await expect(cached("product", loader)).resolves.toBe("value-3"); // 下次过期刷新成功（loader 计数含失败批次）
   });
 
   it("does not cache a failed read", async () => {
