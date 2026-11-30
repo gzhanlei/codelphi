@@ -88,13 +88,6 @@ export function invalidateProductPageCacheById(productId: number): Promise<void>
   return invalidateProductPageCacheByQuery("SELECT organization_id AS organizationId, slug FROM products WHERE id = ?", productId);
 }
 
-export function invalidateProductPageCacheByRunId(runId: number): Promise<void> {
-  return invalidateProductPageCacheByQuery(
-    "SELECT p.organization_id AS organizationId, p.slug FROM analysis_runs r JOIN repositories repo ON repo.id = r.repository_id JOIN products p ON p.id = repo.product_id WHERE r.id = ?",
-    runId,
-  );
-}
-
 /** 兼容旧引用（匿名演示路径）。 */
 export const readPublicDemoCache = {
   read: <T>(key: string, loader: () => Promise<T>) => productDetailsCache.read(key, loader),

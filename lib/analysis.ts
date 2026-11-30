@@ -45,7 +45,7 @@ import { requestStructuredCompletion } from "./ai";
 import { loadNoteByRelease, loadBlockViews } from "./release-notes-service";
 import { ensureRegressionTasks } from "./regression-tasks";
 import { PRESENTATION_CALL_KIND, schedulePresentationRefresh } from "./product-presentation-service";
-import { invalidateProductPageCache, invalidateProductPageCacheByRunId } from "./public-demo";
+import { invalidateProductPageCache } from "./public-demo";
 
 export interface RunContext {
   id: number;
@@ -985,9 +985,10 @@ function countMergedScenarios(result: AnalysisResult): number {
   return result.features.reduce((sum, feature) => sum + feature.scenarios.length, 0);
 }
 
-async function runAnalysisSafely(runId: number) {
+async function runAnalysisSafely(runId: number, onRun: (run: RunContext) => void) {
   const run = await loadRun(runId);
   if (!run) return;
+  onRun(run);
   // 所有触发最终都调到这里，所以在认领之前再看一眼该不该由服务端执行（入队时的闸门是第一道）。
   // 产品被切成客户端分析之前入队的 run、client_upload 的 run，都在这里标失败，不认领、不预留。
   const mode = { triggerType: run.triggerType ?? null, executor: run.analysisExecutor ?? "server" };
@@ -1014,8 +1015,9 @@ async function runAnalysisSafely(runId: number) {
 }
 
 export async function runAnalysis(runId: number) {
+  let executedRun: RunContext | undefined;
   try {
-    await runAnalysisSafely(runId).catch(async (error: unknown) => {
+    await runAnalysisSafely(runId, (run) => { executedRun = run; }).catch(async (error: unknown) => {
     if (error instanceof BillingError) {
       // 账务拒绝不是终态（执行入口预留被拒，契约 §6.6）：保持 queued 等额度/订阅恢复后
       // 由 sweep 补跑，绝不标 failed。仅回收未落库的执行——结果已结算落库（succeeded）
@@ -1053,6 +1055,6 @@ export async function runAnalysis(runId: number) {
       await recordRunFailureFeedback(runId, message);
     });
   } finally {
-    await invalidateProductPageCacheByRunId(runId);
+    if (executedRun) invalidateProductPageCache(executedRun.organizationId, executedRun.productSlug);
   }
 }
