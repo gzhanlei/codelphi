@@ -26,32 +26,13 @@ export function createPublicDemoCache({ ttlMs = 86_400_000, failureRetryMs = 60_
       return cached(key, loader);
     },
   };
-  async function cached<T>(key: string, loader: () => Promise<T>): Promise<T> {
-    const existing = entries.get(key);
-    if (existing?.pending && existing.value === undefined) return existing.pending as Promise<T>;
-    if (existing?.pending) return existing.value as T;
-    if (existing && existing.value !== undefined && existing.expiresAt !== undefined && existing.expiresAt > now()) return existing.value as T;
-    if (existing && existing.value !== undefined) {
-      const staleValue = existing.value;
-      const generation = existing.generation;
-      const pending = loader().then(
-        (value) => {
-          if (entries.get(key)?.generation === generation) entries.set(key, { value, expiresAt: now() + ttlMs, generation });
-          return value;
-        },
-        () => {
-          const entry = entries.get(key);
-          if (entry?.generation === generation) entries.set(key, { value: staleValue, expiresAt: now() + failureRetryMs, generation });
-        },
-      );
-      entries.set(key, { pending, value: staleValue, expiresAt: now() + failureRetryMs, generation });
-      return staleValue as T;
-    }
-
-    const generation = existing?.generation ?? 0;
+  function storeIfCurrent(key: string, generation: number, entry: PublicDemoCacheEntry): void {
+    if ((entries.get(key)?.generation ?? 0) === generation) entries.set(key, entry);
+  }
+  function loadCold<T>(key: string, loader: () => Promise<T>, generation: number): Promise<T> {
     const pending = loader().then(
       (value) => {
-        if ((entries.get(key)?.generation ?? 0) === generation) entries.set(key, { value, expiresAt: now() + ttlMs, generation });
+        storeIfCurrent(key, generation, { value, expiresAt: now() + ttlMs, generation });
         return value;
       },
       (error: unknown) => {
@@ -61,6 +42,27 @@ export function createPublicDemoCache({ ttlMs = 86_400_000, failureRetryMs = 60_
     );
     entries.set(key, { pending, generation });
     return pending;
+  }
+  function refreshStale<T>(key: string, loader: () => Promise<T>, staleValue: T, generation: number): void {
+    const pending = loader().then(
+      (value) => {
+        storeIfCurrent(key, generation, { value, expiresAt: now() + ttlMs, generation });
+        return value;
+      },
+      () => storeIfCurrent(key, generation, { value: staleValue, expiresAt: now() + failureRetryMs, generation }),
+    );
+    entries.set(key, { pending, value: staleValue, expiresAt: now() + failureRetryMs, generation });
+  }
+  async function cached<T>(key: string, loader: () => Promise<T>): Promise<T> {
+    const existing = entries.get(key);
+    if (existing?.pending && existing.value === undefined) return existing.pending as Promise<T>;
+    if (existing?.pending) return existing.value as T;
+    if (existing && existing.value !== undefined && existing.expiresAt !== undefined && existing.expiresAt > now()) return existing.value as T;
+    if (existing && existing.value !== undefined) {
+      refreshStale(key, loader, existing.value as T, existing.generation);
+      return existing.value as T;
+    }
+    return loadCold(key, loader, existing?.generation ?? 0);
   };
 }
 
@@ -76,19 +78,21 @@ export function invalidateProductPageCache(organizationId: number, slug: string)
   productDetailsCache.invalidateByProduct(organizationId, slug);
 }
 
-export async function invalidateProductPageCacheById(productId: number): Promise<void> {
-  const [rows] = await getDb().execute("SELECT organization_id AS organizationId, slug FROM products WHERE id = ?", [productId]);
+async function invalidateProductPageCacheByQuery(sql: string, id: number): Promise<void> {
+  const [rows] = await getDb().execute(sql, [id]);
   const product = (rows as Array<{ organizationId: number; slug: string }>)[0];
   if (product) invalidateProductPageCache(Number(product.organizationId), product.slug);
 }
 
-export async function invalidateProductPageCacheByRunId(runId: number): Promise<void> {
-  const [rows] = await getDb().execute(
+export function invalidateProductPageCacheById(productId: number): Promise<void> {
+  return invalidateProductPageCacheByQuery("SELECT organization_id AS organizationId, slug FROM products WHERE id = ?", productId);
+}
+
+export function invalidateProductPageCacheByRunId(runId: number): Promise<void> {
+  return invalidateProductPageCacheByQuery(
     "SELECT p.organization_id AS organizationId, p.slug FROM analysis_runs r JOIN repositories repo ON repo.id = r.repository_id JOIN products p ON p.id = repo.product_id WHERE r.id = ?",
-    [runId],
+    runId,
   );
-  const product = (rows as Array<{ organizationId: number; slug: string }>)[0];
-  if (product) invalidateProductPageCache(Number(product.organizationId), product.slug);
 }
 
 /** 兼容旧引用（匿名演示路径）。 */
@@ -130,6 +134,21 @@ export async function loadPublicDemoProduct(): Promise<{ slug: string; name: str
   return first ? { slug: first, name: first, organizationSlug: "" } : null;
 }
 
+interface DemoProductRow {
+  id: number;
+  slug: string;
+  name: string;
+  organization_id: number;
+  is_public_demo: number;
+  organization_slug: string;
+}
+
+function demoReadProduct(row: DemoProductRow | undefined, slug: string): DemoReadProduct | null {
+  if (!row) return null;
+  if (!row.is_public_demo && !publicDemoSlugs().has(slug)) return null;
+  return { id: row.id, slug: row.slug, name: row.name, organizationId: row.organization_id, organizationSlug: row.organization_slug };
+}
+
 /** 匿名只读解析（canonical 页面：org 段已知）：按 (orgSlug, slug) 精确解析，仅公开 demo 产品放行；
  *  env 白名单兜底。产品不存在、非 demo 或与 org 段不符返回 null。 */
 export async function resolvePublicDemoProduct(orgSlug: string, slug: string): Promise<DemoReadProduct | null> {
@@ -139,10 +158,7 @@ export async function resolvePublicDemoProduct(orgSlug: string, slug: string): P
      WHERE p.slug = ? AND o.slug = ? LIMIT 1`,
     [slug, orgSlug],
   );
-  const row = (rows as Array<{ id: number; slug: string; name: string; organization_id: number; is_public_demo: number; organization_slug: string }>)[0];
-  if (!row) return null;
-  if (!row.is_public_demo && !publicDemoSlugs().has(slug)) return null;
-  return { id: row.id, slug: row.slug, name: row.name, organizationId: row.organization_id, organizationSlug: row.organization_slug };
+  return demoReadProduct((rows as DemoProductRow[])[0], slug);
 }
 
 /** 旧一段地址的 demo 解析（无 org 段场景：API 匿名兜底、legacy 重定向层）：
@@ -155,8 +171,5 @@ export async function resolveLegacyPublicDemoProduct(slug: string): Promise<Demo
      WHERE p.slug = ? ORDER BY p.id LIMIT 1`,
     [slug],
   );
-  const row = (rows as Array<{ id: number; slug: string; name: string; organization_id: number; is_public_demo: number; organization_slug: string }>)[0];
-  if (!row) return null;
-  if (!row.is_public_demo && !publicDemoSlugs().has(slug)) return null;
-  return { id: row.id, slug: row.slug, name: row.name, organizationId: row.organization_id, organizationSlug: row.organization_slug };
+  return demoReadProduct((rows as DemoProductRow[])[0], slug);
 }

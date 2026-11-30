@@ -120,6 +120,16 @@ describe("product map layout (B3.2 产品级合成)", () => {
     expect(map.stats.edgeCount).toBe(0);
   });
 
+  it("keeps eight cached maps and evicts the least recently used entry on the ninth", () => {
+    const inputs = Array.from({ length: 9 }, (_, index) => [feature(2_000 + index, `缓存${index}`)] as FeatureRow[]);
+    const firstEight = inputs.slice(0, 8).map((features) => buildProductMap(features, []));
+    expect(buildProductMap(inputs[0], [])).toBe(firstEight[0]);
+
+    const ninth = buildProductMap(inputs[8], []);
+    expect(buildProductMap(inputs[8], [])).toBe(ninth);
+    expect(buildProductMap(inputs[1], [])).not.toBe(firstEight[1]);
+  });
+
   it("rebuilds when same-length summaries or scenario evidence paths change", () => {
     const features = [feature(901, "登录", null, "AAAA"), feature(902, "导出")];
     const scenarios = [scenario(901, 901, "HP-1", ["old.ts"]), scenario(902, 902, "HP-1", ["old.ts"])];
