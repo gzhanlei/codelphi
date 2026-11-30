@@ -312,6 +312,7 @@ export async function getProductDetails(slug: string, organizationId?: number, o
     if (list) list.push(scenario);
     else scenariosByFeatureId.set(scenario.featureId, [scenario]);
   }
+  const fsStarted = PAGE_TIMING ? Date.now() : 0;
   const finalSpecFeatures: SpecFeature[] = features.map((feature) => ({
     name: feature.name,
     summary: feature.summary,
