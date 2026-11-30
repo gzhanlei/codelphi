@@ -332,7 +332,7 @@ export async function getProductDetails(slug: string, organizationId?: number, o
     view === "spec" ? Promise.resolve([]) : timed("loadChanges", () => loadChanges(releases)),
     loadReleaseOnlyData ? timed("loadReviewedChanges", () => loadReviewedChanges(releases)) : Promise.resolve([]),
     timed("loadBehaviorChanges", () => loadBehaviorChanges(behaviorReleaseIds)),
-    view === "spec" ? Promise.resolve([]) : loadRegressionTasks(product.id, defaultExecute, view === "overview" ? releases.slice(0, 1).map((release) => release.id) : regressionReleaseIds),
+    view === "spec" ? Promise.resolve([]) : timed("loadRegressionTasks", () => loadRegressionTasks(product.id, defaultExecute, view === "overview" ? releases.slice(0, 1).map((release) => release.id) : regressionReleaseIds)),
     loadReleaseOnlyData ? timed("loadFoldedChanges", () => loadFoldedChanges(releases)) : Promise.resolve([]),
   ]);
   // B1 覆盖披露：最新发布对应的覆盖率回执（migration 054 之前的历史版本无回执，为 null）。
@@ -458,8 +458,8 @@ export async function loadReleasePage(slug: string, organizationId: number | und
   const total = Number((countRows[0] as Array<{ total: number }>)[0]?.total ?? 0);
   const [changes, reviewedChanges, behaviorChanges, foldedChanges, regressionTasks] = await Promise.all([
     loadChanges(releases),
-    loadReviewedChanges(releases),
-    loadBehaviorChanges(releases),
+    timed("loadReviewedChanges", () => loadReviewedChanges(releases)),
+    timed("loadBehaviorChanges", () => loadBehaviorChanges(releases)),
     loadFoldedChanges(releases),
     loadRegressionTasks(product.id, defaultExecute, releases.map((release) => release.id)),
   ]);
