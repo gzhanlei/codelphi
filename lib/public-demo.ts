@@ -7,12 +7,32 @@ interface PublicDemoCacheEntry {
   pending?: Promise<unknown>;
 }
 
+/** stale-while-revalidate：过期后立即返回旧值并后台刷新，读者不等待重算（热容器重算秒级，冷启动更久）。
+ *  刷新失败时保留旧值继续服务（下次过期再试）；冷启动（无旧值）才真正等待。 */
 export function createPublicDemoCache({ ttlMs = 300_000, now = Date.now }: { ttlMs?: number; now?: () => number } = {}) {
   const entries = new Map<string, PublicDemoCacheEntry>();
   return async function cached<T>(key: string, loader: () => Promise<T>): Promise<T> {
     const existing = entries.get(key);
     if (existing?.pending) return existing.pending as Promise<T>;
     if (existing && existing.expiresAt !== undefined && existing.expiresAt > now()) return existing.value as T;
+    // 有旧值：立即返回，后台刷新（刷新期间后续请求复用同一 pending，不重复触发加载）
+    if (existing && existing.value !== undefined) {
+      const staleValue = existing.value;
+      const pending = loader().then(
+        (value) => {
+          entries.set(key, { value, expiresAt: now() + ttlMs });
+          return value;
+        },
+        () => {
+          // 刷新失败：保留旧值继续服务，清掉 pending 让下次过期再试
+          const entry = entries.get(key);
+          if (entry?.value !== undefined) entries.set(key, { value: entry.value, expiresAt: now() + ttlMs });
+          else entries.delete(key);
+        },
+      );
+      entries.set(key, { pending, value: staleValue, expiresAt: now() + ttlMs });
+      return staleValue as T;
+    }
 
     const pending = loader().then(
       (value) => {
