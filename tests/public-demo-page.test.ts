@@ -15,7 +15,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/public-demo", () => ({
   resolvePublicDemoProduct: vi.fn(async () => null),
-  readPublicDemoCache: vi.fn(async (_key: string, loader: () => Promise<unknown>) => loader()),, readProductDetailsCached: (_org: number, _slug: string, _view: string, loader: () => Promise<unknown>) => loader() }));
+  readPublicDemoCache: vi.fn(async (_key: string, loader: () => Promise<unknown>) => loader()), readProductDetailsCached: vi.fn(async (_org: number, _slug: string, _view: string, loader: () => Promise<unknown>) => loader()) }));
 vi.mock("@/lib/ui-locale-server", () => ({ resolveUiLocale: async () => "zh-CN" }));
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn(async () => null) }));
 vi.mock("@/lib/product-access", () => ({ requireProductAccess: vi.fn() }));

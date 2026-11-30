@@ -15,7 +15,8 @@ vi.mock("@/lib/ui-locale-server", () => ({ resolveUiLocale: async () => "zh-CN" 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn(async () => ({ sub: "user" })) }));
 vi.mock("@/lib/product-access", () => ({ requireProductAccess: vi.fn() }));
 vi.mock("@/lib/product-details", () => ({ getProductDetails: vi.fn() }));
-vi.mock("@/lib/public-demo", () => ({ resolvePublicDemoProduct: vi.fn(async () => null), readPublicDemoCache: vi.fn(async (_key: string, loader: () => Promise<unknown>) => loader()) }));
+vi.mock("@/lib/public-demo", () => ({
+  readProductDetailsCached: vi.fn(async (_org: number, _slug: string, _view: string, loader: () => Promise<unknown>) => loader()), resolvePublicDemoProduct: vi.fn(async () => null), readPublicDemoCache: vi.fn(async (_key: string, loader: () => Promise<unknown>) => loader()) }));
 // 设置视图里会读库的三个函数换成替身：这里只验证页面把它们接对了。
 vi.mock("@/lib/analysis-executor", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/analysis-executor")>()), loadProductAnalysisMode: vi.fn() }));
 vi.mock("@/lib/analysis-trigger", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/analysis-trigger")>()), listProductRepositoryTriggers: vi.fn(async () => []) }));
