@@ -65,7 +65,10 @@ describe("public demo detail cache", () => {
     await new Promise((resolve) => setTimeout(resolve, 0)); // 等失败的后台刷新收敛
     now += 11;
     failNext = false;
-    await expect(cached("product", loader)).resolves.toBe("value-3"); // 下次过期刷新成功（loader 计数含失败批次）
+    // SWR 语义：过期后的首次调用返回旧值并触发后台刷新，刷新完成后下一次调用拿到新值
+    await expect(cached("product", loader)).resolves.toBe("value-1");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await expect(cached("product", loader)).resolves.toBe("value-3");
   });
 
   it("does not cache a failed read", async () => {
