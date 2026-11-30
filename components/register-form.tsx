@@ -8,7 +8,7 @@ import { AUTH_ERRORS, AUTH_FORM } from "@/lib/ui-strings/dashboard";
 const RESEND_COOLDOWN_SECONDS = 60; // Chandler send-code 60s 冷却，与 429 otp_cooldown 对齐
 
 /** 注册表单（Chandler 公开注册通道）：邮箱验证码（60s 冷却）+ 密码，成功即建立会话并进入工作区。 */
-export function RegisterForm({ locale }: { locale: UiLocale }) {
+export function RegisterForm({ locale, next }: { locale: UiLocale; next: string }) {
   const L = AUTH_FORM;
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -70,7 +70,7 @@ export function RegisterForm({ locale }: { locale: UiLocale }) {
         displayName: displayName.trim(),
         agreePolicies: agree === true ? true : undefined,
       });
-      if (data.ok) window.location.assign("/");
+      if (data.ok) window.location.assign(next);
       else {
         setError(authErrorText(data.code, locale));
       }

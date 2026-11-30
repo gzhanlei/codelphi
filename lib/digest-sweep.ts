@@ -1,6 +1,6 @@
 import { defaultExecute, type Execute } from "./db";
 import { buildDigest, type DigestContent, type DigestChange } from "./digest";
-import { collectEvidencePaths } from "./release-notes-service";
+import { collectEvidencePaths } from "./change-copy";
 import { deliverDigestNotifications } from "./notifications";
 
 /**

@@ -19,8 +19,8 @@ const renumberedVariant: [SpecScenario, SpecScenario] = [
 ];
 
 const contextRewordedVariant: [SpecScenario, SpecScenario] = [
-  { reference: "HP-3", category: "happy", context: "编辑者打开产品总览页", action: "点击「发布产品」并勾选功能后生成草稿", outcome: "生成发布稿草稿并跳转到发布卡校对发布", evidence: [] },
-  { reference: "HP-4", category: "happy", context: "工作区编辑者在总览页且存在可发布功能", action: "点击「发布产品」并勾选功能生成草稿", outcome: "生成发布稿草稿并跳转到发布卡校对发布", evidence: [] },
+  { reference: "HP-3", category: "happy", context: "编辑者打开产品总览页", action: "打开发布变化并查看功能级摘要", outcome: "显示发布变化与功能级摘要", evidence: [] },
+  { reference: "HP-4", category: "happy", context: "工作区编辑者在总览页且存在可发布功能", action: "打开发布变化并查看功能级摘要", outcome: "显示发布变化与功能级摘要", evidence: [] },
 ];
 
 const realChangePair: [SpecScenario, SpecScenario] = [

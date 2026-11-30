@@ -103,16 +103,16 @@ export const WORKSPACE_TRIGGER = {
 export const WORKSPACE_OUTPUT_LANGUAGE = {
   heading: { "zh-CN": "新仓库默认输出语言", en: "Default output language for new repositories" },
   note: {
-    "zh-CN": "此后新接入的产品将继承此设置：AI 提取的功能规格、场景与发布稿按所选语言生成；已有产品在各产品的「设置」里单独管理，不受影响。",
-    en: "Newly connected products inherit this setting: AI-extracted feature specs, scenarios and release notes are generated in the chosen language; existing products keep their own per-product Settings configuration.",
+    "zh-CN": "此后新接入的产品将继承此设置：AI 提取的功能规格、场景与变化说明按所选语言生成；已有产品在各产品的「设置」里单独管理，不受影响。",
+    en: "Newly connected products inherit this setting: AI-extracted feature specs, scenarios and change summaries are generated in the chosen language; existing products keep their own per-product Settings configuration.",
   },
   savedNotice: { "zh-CN": "默认输出语言已保存：此后新接入的产品将继承此语言", en: "Default output language saved: newly connected products will inherit it" },
 } satisfies Record<string, LocaleEntry>;
 
 /** 面板提示（与 lib/analysis-language 的 OUTPUT_LANGUAGE_HINTS 中文逐字一致；语言名保持自名，不走此表）。 */
 export const OUTPUT_LANGUAGE_PANEL_HINTS: Record<string, LocaleEntry> = {
-  "zh-CN": { "zh-CN": "功能规格、场景与发布稿将以简体中文生成", en: "Feature specs, scenarios and release notes will be generated in Simplified Chinese" },
-  en: { "zh-CN": "Feature specs, scenarios and release notes will be generated in English", en: "Feature specs, scenarios and release notes will be generated in English" },
+  "zh-CN": { "zh-CN": "功能规格、场景与变化说明将以简体中文生成", en: "Feature specs, scenarios and change summaries will be generated in Simplified Chinese" },
+  en: { "zh-CN": "Feature specs, scenarios and change summaries will be generated in English", en: "Feature specs, scenarios and change summaries will be generated in English" },
 };
 
 // ── MCP 集成面板 ──
@@ -264,6 +264,7 @@ export const PRODUCT_MEMBERS = {
   invitedPrefix: { "zh-CN": "邀请已创建：", en: "Invitation created: " },
   invitedEmailSent: { "zh-CN": "（Chandler 注册邮件已发送）", en: " (a Chandler registration email has been sent)" },
   invitedEmailFallback: { "zh-CN": "（请复制链接发送给对方）", en: " (copy the link and share it)" },
+  openInviteLink: { "zh-CN": "打开邀请链接", en: "Open invitation link" },
   emailAria: { "zh-CN": "邮箱", en: "Email" },
   roleAria: { "zh-CN": "角色", en: "Role" },
   inviteButton: { "zh-CN": "邀请成员", en: "Invite member" },
@@ -335,9 +336,13 @@ export const PRICING_PAGE = {
     "zh-CN": "月费提供确定额度，超量按 SAU 计费；失败的分析不扣额度，消费封顶可配。",
     en: "The monthly fee includes a fixed quota and overage is billed in SAU; failed analyses are not charged and spend caps are configurable.",
   },
-  calibrationNote: {
-    "zh-CN": "价格与配额以实测成本校准后公布（当前为占位展示，不构成价格承诺）；退款、发票条款以正式服务条款为准。",
-    en: "Prices and quotas will be published after calibration against measured costs (currently a placeholder and not a price commitment); refunds and invoicing follow the formal terms of service.",
+  sauNote: {
+    "zh-CN": "1 次成功完成的标准分析消耗 1 SAU；SAU 是计费额度单位，不等于 token。失败分析不扣额度，消费封顶可配。",
+    en: "One successfully completed standard analysis consumes 1 SAU. SAU is a billing quota unit, not a token count. Failed analyses are not charged, and spend caps are configurable.",
+  },
+  offerNote: {
+    "zh-CN": "本页仅展示当前已配置的可售套餐与额度包；未列出的项目暂不可购买。",
+    en: "Only currently configured plans and quota packs are shown; items not listed cannot be purchased.",
   },
   termsLink: { "zh-CN": "服务条款与数据处理 →", en: "Terms of service and data handling →" },
   backToOverview: { "zh-CN": "← 返回产品总览", en: "← Back to products" },
@@ -346,15 +351,18 @@ export const PRICING_PAGE = {
 // ── 套餐购买面板 ──
 export const PRICING_PANEL = {
   loading: { "zh-CN": "加载中…", en: "Loading…" },
-  calibratingHeading: { "zh-CN": "定价校准中", en: "Pricing being calibrated" },
-  calibratingBody: {
-    "zh-CN": "套餐价格与配额正在按实测用量校准，暂不开放购买。已注册账户保留试用额度。",
-    en: "Plan prices and quotas are being calibrated against measured usage; purchasing is not open yet. Registered accounts keep their trial quota.",
+  loadFailureHeading: { "zh-CN": "暂时无法加载定价", en: "Pricing is temporarily unavailable" },
+  loadFailureBody: { "zh-CN": "定价信息加载失败，请检查网络后重试。", en: "Could not load pricing. Check your connection and try again." },
+  retryButton: { "zh-CN": "重试", en: "Retry" },
+  emptyHeading: { "zh-CN": "当前没有可购买的套餐", en: "No plans are currently available" },
+  emptyBody: {
+    "zh-CN": "当前未配置可售套餐。你仍可在「设置」页查看已有额度与订单。",
+    en: "No plans are configured for sale. You can still view your existing quota and orders in Settings.",
   },
   priceMonthUnit: { "zh-CN": " 个月", en: " months" },
   monthlyIncludePrefix: { "zh-CN": "每月包含 ", en: "Includes " },
   monthlyIncludeSuffix: { "zh-CN": " SAU 标准分析额度", en: " SAU of standard analysis quota per month" },
-  planPromise: { "zh-CN": "失败不扣额度 · 消费封顶可配 · 规格历史永久保留", en: "Failures are not charged · spend caps configurable · spec history kept forever" },
+  planPromise: { "zh-CN": "失败不扣额度 · 消费封顶可配", en: "Failures are not charged · spend caps configurable" },
   subscribeButton: { "zh-CN": "订阅", en: "Subscribe" },
   packHeadingPrefix: { "zh-CN": "超额包 ", en: "Overage pack " },
   packExtraPrefix: { "zh-CN": "额外 ", en: "An extra " },
@@ -362,13 +370,31 @@ export const PRICING_PANEL = {
   buyButton: { "zh-CN": "购买", en: "Buy" },
   ordering: { "zh-CN": "下单中…", en: "Placing order…" },
   pendingOrderPrefix: { "zh-CN": "待支付订单 ", en: "Pending order " },
+  orderPrefix: { "zh-CN": "订单 ", en: "Order " },
   qrAlt: { "zh-CN": "微信支付二维码", en: "WeChat Pay QR code" },
   wechatScan: { "zh-CN": "微信扫码：请打开微信「扫一扫」支付", en: "WeChat scan: open WeChat's \"Scan\" to pay" },
   wechatH5Link: { "zh-CN": "打开微信 H5 收银台支付 →", en: "Open the WeChat H5 cashier to pay →" },
   pollingNote: { "zh-CN": "支付完成后本页自动更新（轮询中…）。", en: "This page updates automatically once payment completes (polling…)." },
-  paidNotice: { "zh-CN": "支付成功，额度已到账。可在「设置」页查看余额。", en: "Payment succeeded and the quota has landed. Check the balance on the Settings page." },
+  paidNotice: { "zh-CN": "支付成功，额度已到账。", en: "Payment succeeded and the quota has landed." },
+  viewQuotaLink: { "zh-CN": "查看额度余额 →", en: "View quota balance →" },
   statusPrefix: { "zh-CN": "订单状态：", en: "Order status: " },
-  statusSuffix: { "zh-CN": "。如长时间未更新请刷新或联系支持。", en: ". If it does not update for a long time, refresh or contact support." },
+  statusPeriod: { "zh-CN": "。", en: "." },
+  statusUnknownPrefix: { "zh-CN": "未知（", en: "Unknown (" },
+  statusUnknownSuffix: { "zh-CN": "）", en: ")" },
+  statusPending: { "zh-CN": "待支付", en: "Pending payment" },
+  statusPaid: { "zh-CN": "已支付", en: "Paid" },
+  statusFulfilled: { "zh-CN": "已完成", en: "Completed" },
+  statusFailed: { "zh-CN": "支付失败", en: "Payment failed" },
+  statusClosed: { "zh-CN": "已关闭", en: "Closed" },
+  statusRefunded: { "zh-CN": "已退款", en: "Refunded" },
+  failedNextAction: { "zh-CN": "请在上方选择套餐并重新下单。", en: "Choose a plan above and place a new order." },
+  closedNextAction: { "zh-CN": "如仍需购买，请在上方重新下单。", en: "If you still want to buy, place a new order above." },
+  refundedNextAction: { "zh-CN": "可在「设置」页查看订单记录。", en: "View the order record in Settings." },
+  statusNextAction: { "zh-CN": "请刷新页面或稍后重试。", en: "Refresh the page or try again later." },
+  loginRequired: { "zh-CN": "请先登录后再购买。", en: "Sign in before making a purchase." },
+  loginAction: { "zh-CN": "登录后重试 →", en: "Sign in and retry →" },
+  paymentUnavailable: { "zh-CN": "支付服务暂不可用，请稍后重试。", en: "Payment is temporarily unavailable. Please try again later." },
+  orderFailed: { "zh-CN": "下单失败，请稍后重试。", en: "Could not place the order. Please try again later." },
 } satisfies Record<string, LocaleEntry>;
 
 // ── 集成页 ──
@@ -478,4 +504,11 @@ export const INVITATION_ACCEPT = {
   mismatchSuffix: { "zh-CN": " 对应的账号。请退出当前账号后重新登录。", en: ". Sign out of the current account and sign in again." },
   failureBody: { "zh-CN": "无法接受邀请，请重新打开链接或联系工作区所有者。", en: "The invitation could not be accepted; reopen the link or contact the workspace owner." },
   reloginButton: { "zh-CN": "重新登录", en: "Sign in again" },
+  viewerRole: { "zh-CN": "查看者", en: "Viewer" },
+  editorRole: { "zh-CN": "编辑者", en: "Editor" },
+  currentAccountPrefix: { "zh-CN": "当前账号：", en: "Current account: " },
+  acceptButton: { "zh-CN": "确认接受邀请", en: "Accept invitation" },
+  cancelButton: { "zh-CN": "取消", en: "Cancel" },
+  switchAccountButton: { "zh-CN": "退出并切换账号", en: "Sign out and switch account" },
+  sessionRequiredBody: { "zh-CN": "登录状态已失效，请重新登录后接受邀请。", en: "Your session has expired. Sign in again to accept the invitation." },
 } satisfies Record<string, LocaleEntry>;

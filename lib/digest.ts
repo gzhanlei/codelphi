@@ -1,4 +1,4 @@
-import { publishOrder, type ReleaseNoteChange } from "./release-notes";
+import { publishOrder, type BehaviorChangeCopy } from "./change-copy";
 
 /**
  * A2 内部 Digest（docs/specsight-gap-improvement-plan.md §4.3）。
@@ -7,16 +7,16 @@ import { publishOrder, type ReleaseNoteChange } from "./release-notes";
  * 无变化的周返回 null（不生成、不发送，沿用现有通知规则）。
  */
 
-export interface DigestChange extends ReleaseNoteChange {
+export interface DigestChange extends BehaviorChangeCopy {
   releaseTitle: string;
   releaseUrl: string;
-  /** 锚定字段与 Release notes 块同名（R1：每条宣布项可回溯到 spec_changes）。 */
+  /** 锚定字段与变化条目同名（每条宣布项可回溯到 spec_changes）。 */
   specChangeId?: number;
 }
 
 export interface DigestContent {
   period: { start: string; end: string };
-  /** specChangeId 与 Release notes 块的锚定同名：每条宣布项可回溯到 spec_changes。 */
+  /** specChangeId 与变化条目的锚定同名：每条宣布项可回溯到 spec_changes。 */
   changes: Array<DigestChange & { specChangeId: number }>;
   audiences: {
     support: DigestChange[];

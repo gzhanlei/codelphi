@@ -1,7 +1,7 @@
 import type { LocaleEntry } from "../ui-locale";
 
 /**
- * Wave 4b 域字典：产品页族（产品页 chrome/Tab、总览、规格卡、发布卡、发布稿面板、
+ * Wave 4b 域字典：产品页族（产品页 chrome/Tab、总览、规格卡、发布卡、
  * 知识健康、规格问答与 lib 纯函数标签）。页面经 resolveUiLocale() 取 locale 后用
  * pick() 取值；客户端组件经 props 接收 locale（缺省 "zh-CN" 保持存量渲染不变）。
  * zh 槽位逐字节复制迁移前的字符串；带插值的句子用 {name}/{count} 占位由调用方 replace。
@@ -17,7 +17,6 @@ export const PRODUCT_PAGE = {
     en: " manually maintained spec entries may be stale (behavior changes in the latest analysis touched these features). Mark each one as verified to clear the flag.",
   },
   driftBannerGo: { "zh-CN": "去核实 →", en: "Verify →" },
-  noteBadgeDraft: { "zh-CN": "待校对", en: "Draft" },
 } satisfies Record<string, LocaleEntry>;
 
 // ── 运行状态与视图 Tab（components/product-navigation.tsx） ──
@@ -31,10 +30,8 @@ export const PRODUCT_TABS = {
   journeys: { "zh-CN": "使用场景", en: "Use cases" },
   map: { "zh-CN": "产品地图", en: "Product map" },
   spec: { "zh-CN": "产品规格", en: "Spec" },
-  notes: { "zh-CN": "发布稿", en: "Release notes" },
   changes: { "zh-CN": "发布变化", en: "Changes" },
   settings: { "zh-CN": "设置", en: "Settings" },
-  noReleases: { "zh-CN": "尚无发布，先生成一次分析。", en: "No releases yet; run an analysis first." },
 } satisfies Record<string, LocaleEntry>;
 
 // ── 产品总览（components/product-overview.tsx） ──
@@ -57,16 +54,22 @@ export const PRODUCT_OVERVIEW = {
   headlineGenerated: { "zh-CN": " · 代码生成 · ", en: " · generated from code · " },
   evidenceFilesUnit: { "zh-CN": "{count} 个证据文件", en: "{count} evidence files" },
   quietRunSummary: { "zh-CN": "{count} 次提交均未发现规格行为变化 · 展开提交记录", en: "{count} commits with no spec behavior changes · expand to see them" },
-  chipDraft: { "zh-CN": "发布稿待校对", en: "Draft awaiting review" },
-  chipPublished: { "zh-CN": "已发布", en: "Published" },
-  chipUnpublished: { "zh-CN": "已下线", en: "Unpublished" },
   capabilitiesHeading: { "zh-CN": "当前核心能力", en: "Current capabilities" },
   capabilitiesNote: { "zh-CN": "按场景覆盖排序，点击进入规格工作台。", en: "Sorted by scenario coverage; click to open the spec workspace." },
   capabilitiesNoteAi: {
     "zh-CN": "能力分组由 AI 归纳，已校验每个功能恰好归属一次，尚未经人工确认；点击查看该能力的使用场景。",
     en: "Capability groups are summarized by AI; every feature is verified to belong to exactly one group, but the grouping has not been confirmed by a person. Click to see the use cases for a capability.",
   },
-  fullCapabilitiesLink: { "zh-CN": "完整能力（规格） →", en: "All capabilities (spec) →" },
+  fullCapabilitiesLink: { "zh-CN": "全部能力（{count}）→", en: "All capabilities ({count}) →" },
+  technicalSummary: { "zh-CN": "规格、分析与证据", en: "Spec, analysis and evidence" },
+  technicalCurrent: {
+    "zh-CN": "当前规格：{features} 个功能、{scenarios} 个场景；其中 {manualFeatures} 个功能和 {manualScenarios} 个场景由人工维护。",
+    en: "Current spec: {features} features and {scenarios} scenarios; {manualFeatures} features and {manualScenarios} scenarios are manually maintained.",
+  },
+  technicalCoverage: {
+    "zh-CN": "当前规格由代码生成与人工维护共同组成；生成分析不保证覆盖全部产品行为。{count} 条去重证据路径用于追溯来源，不代表完整实现或运行时覆盖。",
+    en: "The current spec combines generated and manually maintained content; generated analysis does not guarantee coverage of every product behavior. {count} deduplicated evidence paths trace sources and do not prove complete implementation or runtime coverage.",
+  },
   aiBadge: { "zh-CN": "AI 归纳", en: "AI-summarized" },
   capabilityFeatures: { "zh-CN": "{count} 个功能", en: "{count} features" },
   capabilityScenariosCount: { "zh-CN": "{count} 个场景", en: "{count} scenarios" },
@@ -269,73 +272,6 @@ export const RELEASE_CARD = {
   },
 } satisfies Record<string, LocaleEntry>;
 
-// ── 发布稿面板（components/release-notes-view.tsx / release-notes-panel.tsx） ──
-export const RELEASE_NOTES = {
-  statusDraft: { "zh-CN": "草稿", en: "Draft" },
-  statusPublished: { "zh-CN": "已发布", en: "Published" },
-  statusUnpublished: { "zh-CN": "已下线", en: "Unpublished" },
-  kindAdded: { "zh-CN": "新增", en: "Added" },
-  kindChanged: { "zh-CN": "更新", en: "Updated" },
-  kindRemoved: { "zh-CN": "移除", en: "Removed" },
-  highlightSuffix: { "zh-CN": "（{type}）", en: " ({type})" },
-  noCandidates: { "zh-CN": "本次发布没有行为变化，无可宣布项。", en: "No behavior changes in this release — nothing to announce." },
-  overriddenBadge: { "zh-CN": "已人工改写", en: "Manually rewritten" },
-  resetOriginal: { "zh-CN": "还原原文", en: "Restore original" },
-  blockAria: { "zh-CN": "块文案：{title}", en: "Block text: {title}" },
-  heading: { "zh-CN": "发布稿", en: "Release notes" },
-  headingDescription: {
-    "zh-CN": "最新一次发布（release #{id}）的客户向说明。每块锚定规格变更与证据，人工校对并发布后生成公开页。",
-    en: "Customer-facing notes for the latest release (release #{id}). Each block is anchored to a spec change with evidence; after human review and publishing it becomes a public page.",
-  },
-  panelHeading: { "zh-CN": "发布稿（客户向）", en: "Release notes (customer-facing)" },
-  publicPage: { "zh-CN": "公开页 ↗", en: "Public page ↗" },
-  changelog: { "zh-CN": "公开变更日志 ↗", en: "Public changelog ↗" },
-  pickPrompt: { "zh-CN": "勾选本次发布要宣布的变更（不自动全选），生成发布稿草稿。", en: "Pick the changes to announce in this release (nothing is pre-selected) to generate a draft." },
-  pickPromptPanel: {
-    "zh-CN": "勾选要宣布的变更（不自动全选），生成客户向发布稿草稿；每条都锚定规格变更并附证据。",
-    en: "Pick the changes to announce (nothing is pre-selected) to generate a customer-facing draft; every item is anchored to a spec change with evidence.",
-  },
-  generate: { "zh-CN": "生成发布稿", en: "Generate release notes" },
-  generateSelected: { "zh-CN": "（已选 {count} 条）", en: " ({count} selected)" },
-  headlineLabel: { "zh-CN": "公告标题（发布稿的 H1，AI 合成后可修改）", en: "Announcement headline (the H1 of the release notes; editable after AI synthesis)" },
-  headlinePlaceholder: { "zh-CN": "一句话公告标题，如：一条命令连接产品规格与 AI 助手", en: "A one-sentence headline, e.g. one command connects your spec to AI assistants" },
-  emphasisLabel: { "zh-CN": "重点强调（可选）", en: "Emphasis (optional)" },
-  emphasisPlaceholder: { "zh-CN": "一句话强调本次发布的重点", en: "One sentence on what matters most in this release" },
-  regeneratePrompt: { "zh-CN": "调整勾选后重新生成（覆盖当前草稿与块级改写）：", en: "Regenerate with a new selection (overwrites the current draft and block rewrites):" },
-  regenerate: { "zh-CN": "按勾选重新生成", en: "Regenerate from selection" },
-  cancel: { "zh-CN": "取消", en: "Cancel" },
-  publish: { "zh-CN": "发布", en: "Publish" },
-  republish: { "zh-CN": "重新发布", en: "Republish" },
-  adjustSelection: { "zh-CN": "调整勾选", en: "Adjust selection" },
-  copyLink: { "zh-CN": "复制公开链接", en: "Copy public link" },
-  unpublish: { "zh-CN": "下线", en: "Unpublish" },
-  publishedNote: {
-    "zh-CN": "已发布只读：先下线才能修改或重新生成；公开页对匿名可见，证据仅展示路径。",
-    en: "Published and read-only: unpublish first to edit or regenerate; the public page is anonymous and shows evidence paths only.",
-  },
-  exportMarkdown: { "zh-CN": "导出 Markdown ↓", en: "Export Markdown ↓" },
-  loadFailedPrefix: { "zh-CN": "发布稿：{error}", en: "Release notes: {error}" },
-  loginPrompt: { "zh-CN": "登录后可在工作区生成并发布发布稿。", en: "Sign in to generate and publish release notes in your workspace." },
-  loginPromptPanel: { "zh-CN": "登录后可在工作区生成并发布本版的发布稿。", en: "Sign in to generate and publish release notes for this version in your workspace." },
-  loadFailed: { "zh-CN": "加载发布稿失败", en: "Failed to load release notes" },
-  operationFailed: { "zh-CN": "操作失败", en: "Operation failed" },
-  noticeHeadlineSaved: { "zh-CN": "标题已保存", en: "Headline saved" },
-  noticeEmphasisSaved: { "zh-CN": "强调语已保存", en: "Emphasis saved" },
-  noticeDraftGenerated: { "zh-CN": "发布稿草稿已生成", en: "Release notes draft generated" },
-  noticeDraftGeneratedPanel: { "zh-CN": "发布稿草稿已生成，逐块校对后发布", en: "Draft generated; review each block before publishing" },
-  // 工作区没有自己的模型：草稿照常生成，但服务端不做 AI 润色。
-  noticeDraftWithoutModel: {
-    "zh-CN": "发布稿草稿已生成，但没有做 AI 润色：工作区还没有配置自己的模型（设置页「模型配置」）。逐块校对后发布",
-    en: "Draft generated, but its copy was not rewritten by AI: the workspace has no model of its own yet (Model configuration on the settings page). Review each block before publishing",
-  },
-  noticePublished: { "zh-CN": "已发布，公开链接可分享", en: "Published; the public link is ready to share" },
-  noticeUnpublished: { "zh-CN": "已下线，公开链接不再展示", en: "Unpublished; the public link is no longer shown" },
-  noticeCopied: { "zh-CN": "公开链接已复制", en: "Public link copied" },
-  enhance: { "zh-CN": "AI 润色（只改措辞，锚定与证据不变）", en: "AI polish (wording only; anchors and evidence stay unchanged)" },
-  enhancing: { "zh-CN": "AI 改写中…", en: "AI rewriting…" },
-  enhanceFailed: { "zh-CN": "AI 改写失败", en: "AI rewrite failed" },
-} satisfies Record<string, LocaleEntry>;
-
 // ── 知识健康（components/knowledge-health-panel.tsx） ──
 export const KNOWLEDGE_HEALTH = {
   loadFailed: { "zh-CN": "加载知识健康失败", en: "Failed to load knowledge health" },
@@ -365,6 +301,14 @@ export const KNOWLEDGE_HEALTH = {
   },
 } satisfies Record<string, LocaleEntry>;
 
+// ── 规格查询标签页（components/spec-query-panel.tsx） ──
+export const SPEC_QUERY = {
+  aria: { "zh-CN": "规格查询", en: "Spec queries" },
+  search: { "zh-CN": "搜索", en: "Search" },
+  ask: { "zh-CN": "问答", en: "Ask" },
+  impact: { "zh-CN": "影响面", en: "Impact" },
+} satisfies Record<string, LocaleEntry>;
+
 // ── 规格问答（components/spec-ask.tsx） ──
 export const SPEC_ASK = {
   aria: { "zh-CN": "向规格提问", en: "Ask the spec" },
@@ -390,6 +334,7 @@ export const SPEC_EDITOR = {
   deleteFeatureError: { "zh-CN": "删除功能失败", en: "Failed to delete the feature" },
   emptyTitle: { "zh-CN": "选择一个功能", en: "Select a feature" },
   emptyBody: { "zh-CN": "从左侧功能树选择，或新建顶级功能。", en: "Pick one from the feature tree, or create a new top-level feature." },
+  emptyReadOnlyBody: { "zh-CN": "当前为只读视图；有功能后可从左侧功能树选择查看。", en: "This is a read-only view. Select a feature from the tree when one is available." },
   newFeature: { "zh-CN": "＋ 新功能", en: "＋ New feature" },
   categoryHappy: { "zh-CN": "正常路径", en: "Happy path" },
   categoryEdge: { "zh-CN": "边界情况", en: "Edge case" },

@@ -80,12 +80,12 @@ describe("product details", () => {
       if (sql.includes("analysis_completeness_ledger")) return [[{ runId: 9, sourceCoverage: "partial", behavioralEnumeration: "complete", extractionCompletion: "complete", evidenceIntegrity: "complete", mergeIntegrity: "partial", verification: "not_applicable", overall: "partial", details: { sourceCoverage: { state: "partial" }, behavioralEnumeration: { state: "complete" }, extractionCompletion: { state: "complete" }, evidenceIntegrity: { state: "complete" }, mergeIntegrity: { state: "partial" }, verification: { state: "not_applicable" }, overall: "partial" } }]];
       if (sql.includes("FROM release_reviewed_items")) return [[]];
       if (!sql) return [[]];
-      if (sql.includes("FROM release_notes WHERE product_id")) return [[{ id: 1, releaseId: 10, status: "published", headline: null }]];
       throw new Error(`Unexpected query: ${sql}`);
     });
     const featureGraph = { entryNodeIds: [], nodes: [], edges: [], excludedScenarios: [] };
     loadFeatureFlowGraphs.mockResolvedValue(new Map([["Login", featureGraph]]));
     const details = await getProductDetails("radar");
+    expect(execute.mock.calls.some((call) => String(call[0]).includes("release_notes"))).toBe(false);
     expect(details?.scenarios).toHaveLength(1);
     expect(details?.featureFlows.get("Login")).toEqual(featureGraph);
     expect(loadFeatureFlowGraphs).toHaveBeenCalledWith(expect.anything(), 3, [expect.objectContaining({ name: "Login" })]);
@@ -127,7 +127,6 @@ describe("product details", () => {
       if (sql.includes("analysis_completeness_ledger")) return [[{ runId: 9, sourceCoverage: "partial", behavioralEnumeration: "complete", extractionCompletion: "complete", evidenceIntegrity: "complete", mergeIntegrity: "partial", verification: "not_applicable", overall: "partial", details: { sourceCoverage: { state: "partial" }, behavioralEnumeration: { state: "complete" }, extractionCompletion: { state: "complete" }, evidenceIntegrity: { state: "complete" }, mergeIntegrity: { state: "partial" }, verification: { state: "not_applicable" }, overall: "partial" } }]];
       if (sql.includes("FROM release_reviewed_items")) return [[]];
       if (!sql) return [[]];
-      if (sql.includes("FROM release_notes WHERE product_id")) return [[{ id: 1, releaseId: 10, status: "published", headline: null }]];
       throw new Error(`Unexpected query: ${sql}`);
     });
     const details = await getProductDetails("radar");
@@ -158,7 +157,6 @@ describe("product details", () => {
       if (sql.includes("analysis_completeness_ledger")) return [[{ runId: 9, sourceCoverage: "partial", behavioralEnumeration: "complete", extractionCompletion: "complete", evidenceIntegrity: "complete", mergeIntegrity: "partial", verification: "not_applicable", overall: "partial", details: { sourceCoverage: { state: "partial" }, behavioralEnumeration: { state: "complete" }, extractionCompletion: { state: "complete" }, evidenceIntegrity: { state: "complete" }, mergeIntegrity: { state: "partial" }, verification: { state: "not_applicable" }, overall: "partial" } }]];
       if (sql.includes("FROM release_reviewed_items")) return [[]];
       if (!sql) return [[]];
-      if (sql.includes("FROM release_notes WHERE product_id")) return [[{ id: 1, releaseId: 10, status: "published", headline: null }]];
       throw new Error(`Unexpected query: ${sql}`);
     });
     const details = await getProductDetails("radar");

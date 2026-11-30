@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
+import { CopyInviteLink } from "@/components/copy-invite-link";
+import { PAY_ORDERS } from "@/lib/ui-strings/admin";
 import { WorkspaceTriggerDefaultSettings } from "@/components/workspace-trigger-default-settings";
 import { WorkspaceOutputLanguageSettings } from "@/components/workspace-output-language-settings";
 import { McpKeysSettings } from "@/components/mcp-keys-settings";
@@ -25,6 +27,18 @@ const STATUS_LABEL: Record<string, LocaleEntry> = {
 };
 
 const WALLET_LABEL: Record<string, LocaleEntry> = { trial: SETTINGS_PAGE.walletTrial, plan: SETTINGS_PAGE.walletPlan, gift: SETTINGS_PAGE.walletGift, pack: SETTINGS_PAGE.walletPack };
+const WALLET_STATUS_LABEL: Record<string, LocaleEntry> = {
+  active: { "zh-CN": "生效中", en: "Active" },
+  expired: { "zh-CN": "已过期", en: "Expired" },
+  exhausted: { "zh-CN": "已用完", en: "Exhausted" },
+};
+const ORDER_KIND_LABEL: Record<string, LocaleEntry> = {
+  subscription: { "zh-CN": "套餐订阅", en: "Subscription" },
+  overage_pack: { "zh-CN": "超额包", en: "Overage pack" },
+  test: { "zh-CN": "测试单", en: "Test order" },
+};
+const ORDER_STATUS_LABEL: Record<string, keyof typeof PAY_ORDERS> = { pending: "statusPending", paid: "statusPaid", fulfilled: "statusFulfilled", closed: "statusClosed", refunded: "statusRefunded", failed: "statusFailed" };
+const REFUND_STATUS_LABEL: Record<string, keyof typeof PAY_ORDERS> = { none: "refundNone", refund_pending: "refundPending", refund_submitted: "refundSubmitted", refund_confirmed: "refundConfirmed", refund_failed: "refundFailed" };
 
 function formatDate(locale: "zh-CN" | "en", value: unknown) {
   return formatDateTimeIn(locale, value);
@@ -133,10 +147,6 @@ export default async function SettingsPage() {
 
       <WorkspaceOutputLanguageSettings canEdit={canEdit} current={await getWorkspaceOutputLanguageDefault(accountId)} locale={uiLocale} />
 
-      <McpKeysSettings canManage={canEdit} initialKeys={await listApiKeys(db, organization.id)} locale={uiLocale} />
-
-      <OrganizationModelSettings initial={await describeOrganizationModel(organization.id)} canManage={canEdit} locale={uiLocale} />
-
       <section className="overview-panel settings-panel">
         <div className="overview-panel-heading"><span>03</span><h2>{pick(uiLocale, L.productsHeading)}</h2></div>
         <p className="overview-note">{pick(uiLocale, L.productsNote)}</p>
@@ -157,44 +167,53 @@ export default async function SettingsPage() {
         {products.length === 0 ? <p className="overview-note">{pick(uiLocale, L.noProducts)}</p> : null}
       </section>
 
-      <section className="overview-panel settings-panel">
-        <div className="overview-panel-heading"><span>04</span><h2>{pick(uiLocale, L.walletHeading)}</h2></div>
-        <table className="data-table">
-          <thead><tr><th>{pick(uiLocale, L.walletType)}</th><th>{pick(uiLocale, L.walletStatus)}</th><th>{pick(uiLocale, L.walletRemaining)}</th><th>{pick(uiLocale, L.walletReserved)}</th><th>{pick(uiLocale, L.walletExpires)}</th></tr></thead>
-          <tbody>
-            {wallets.map((wallet) => (
-              <tr key={wallet.wallet_id}>
-                <td>{WALLET_LABEL[wallet.quota_type] ? pick(uiLocale, WALLET_LABEL[wallet.quota_type]) : wallet.quota_type}</td>
-                <td>{wallet.status}</td>
-                <td>{wallet.remaining_sau}</td>
-                <td>{wallet.reserved_sau}</td>
-                <td>{wallet.expires_at ? formatDate(uiLocale, wallet.expires_at) : "—"}</td>
-              </tr>
-            ))}
-            {wallets.length === 0 ? <tr><td colSpan={5}>{pick(uiLocale, L.noWallets)}</td></tr> : null}
-          </tbody>
-        </table>
-      </section>
+      <McpKeysSettings canManage={canEdit} initialKeys={await listApiKeys(db, organization.id)} locale={uiLocale} />
 
-      <section className="overview-panel settings-panel">
-        <div className="overview-panel-heading"><span>05</span><h2>{pick(uiLocale, L.ordersHeading)}</h2></div>
-        <table className="data-table">
-          <thead><tr><th>{pick(uiLocale, L.orderNo)}</th><th>{pick(uiLocale, L.orderKind)}</th><th>{pick(uiLocale, L.orderStatus)}</th><th>{pick(uiLocale, L.orderRefund)}</th><th>{pick(uiLocale, L.orderAmount)}</th><th>{pick(uiLocale, L.orderCreated)}</th></tr></thead>
-          <tbody>
-            {orders.map((order) => (
-              <tr key={order.order_no}>
-                <td>{order.order_no.slice(0, 18)}…</td>
-                <td>{order.kind}</td>
-                <td>{order.status}</td>
-                <td>{order.refund_status}</td>
-                <td>¥{(order.amount / 100).toFixed(2)}</td>
-                <td>{formatDate(uiLocale, order.created_at)}</td>
-              </tr>
-            ))}
-            {orders.length === 0 ? <tr><td colSpan={6}>{pick(uiLocale, L.noOrders)}</td></tr> : null}
-          </tbody>
-        </table>
-      </section>
+      <OrganizationModelSettings initial={await describeOrganizationModel(organization.id)} canManage={canEdit} locale={uiLocale} />
+
+      <details className="overview-panel settings-panel">
+        <summary className="overview-panel-heading"><span>05</span><h2>{pick(uiLocale, L.walletHeading)}</h2></summary>
+        <div className="scenario-table-wrapper">
+          <table className="data-table">
+            <thead><tr><th>{pick(uiLocale, L.walletType)}</th><th>{pick(uiLocale, L.walletStatus)}</th><th>{pick(uiLocale, L.walletRemaining)}</th><th>{pick(uiLocale, L.walletReserved)}</th><th>{pick(uiLocale, L.walletExpires)}</th></tr></thead>
+            <tbody>
+              {wallets.map((wallet) => (
+                <tr key={wallet.wallet_id}>
+                  <td>{WALLET_LABEL[wallet.quota_type] ? pick(uiLocale, WALLET_LABEL[wallet.quota_type]) : wallet.quota_type}</td>
+                  <td>{WALLET_STATUS_LABEL[wallet.status] ? pick(uiLocale, WALLET_STATUS_LABEL[wallet.status]) : wallet.status}</td>
+                  <td>{wallet.remaining_sau}</td>
+                  <td>{wallet.reserved_sau}</td>
+                  <td>{wallet.expires_at ? formatDate(uiLocale, wallet.expires_at) : "—"}</td>
+                </tr>
+              ))}
+              {wallets.length === 0 ? <tr><td colSpan={5}>{pick(uiLocale, L.noWallets)}</td></tr> : null}
+            </tbody>
+          </table>
+        </div>
+      </details>
+
+      <details className="overview-panel settings-panel">
+        <summary className="overview-panel-heading"><span>06</span><h2>{pick(uiLocale, L.ordersHeading)}</h2></summary>
+        <div className="scenario-table-wrapper">
+          <table className="data-table">
+            <thead><tr><th>{pick(uiLocale, L.orderNo)}</th><th>{pick(uiLocale, L.orderKind)}</th><th>{pick(uiLocale, L.orderStatus)}</th><th>{pick(uiLocale, L.orderRefund)}</th><th>{pick(uiLocale, L.orderAmount)}</th><th>{pick(uiLocale, L.orderCreated)}</th><th>{pick(uiLocale, { "zh-CN": "操作", en: "Actions" })}</th></tr></thead>
+            <tbody>
+              {orders.map((order) => (
+                <tr key={order.order_no}>
+                  <td><code>{order.order_no}</code></td>
+                  <td>{ORDER_KIND_LABEL[order.kind] ? pick(uiLocale, ORDER_KIND_LABEL[order.kind]) : order.kind}</td>
+                  <td>{ORDER_STATUS_LABEL[order.status] ? pick(uiLocale, PAY_ORDERS[ORDER_STATUS_LABEL[order.status]]) : order.status}</td>
+                  <td>{REFUND_STATUS_LABEL[order.refund_status] ? pick(uiLocale, PAY_ORDERS[REFUND_STATUS_LABEL[order.refund_status]]) : order.refund_status}</td>
+                  <td>¥{(order.amount / 100).toFixed(2)}</td>
+                  <td>{formatDate(uiLocale, order.created_at)}</td>
+                  <td><CopyInviteLink url={order.order_no} label={{ "zh-CN": "复制订单号", en: "Copy order number" }} locale={uiLocale} /></td>
+                </tr>
+              ))}
+              {orders.length === 0 ? <tr><td colSpan={7}>{pick(uiLocale, L.noOrders)}</td></tr> : null}
+            </tbody>
+          </table>
+        </div>
+      </details>
     </AppShell>
   );
 }

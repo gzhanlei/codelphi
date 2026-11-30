@@ -11,7 +11,7 @@ const html = (props: Record<string, unknown>) => renderToStaticMarkup(createElem
 describe("the model configuration panel on the settings page", () => {
   it("shows what is saved without the key, tells where requests will go, and asks for the three fields", () => {
     const page = html({ initial: saved, canManage: true, locale: "zh-CN" });
-    expect(page).toContain("07");
+    expect(page).not.toContain(">07<");
     expect(page).toContain("模型配置");
     expect(page).toContain("CoDelphi 不替你付模型费用");
     expect(page).toContain("k3-256k");

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { errorMessage } from "@/lib/error-message";
 import { mcpServersJson } from "@/lib/mcp/connect-configs";
+import { revokeMcpKey } from "@/lib/mcp-key-actions";
 import { pick, type UiLocale } from "@/lib/ui-locale";
 import { MCP_KEYS, SETTINGS_COMMON } from "@/lib/ui-strings/workspace";
 import { formatDateTimeIn } from "@/lib/format";
@@ -68,14 +69,14 @@ export function McpKeysSettings({ initialKeys, canManage, locale = "zh-CN" }: { 
     }
   };
 
-  const revoke = async (id: number) => {
+  const revoke = async (key: McpKeyView) => {
     setPending(true);
     setError("");
     setNotice("");
     try {
-      const response = await fetch(`/api/mcp-keys/${id}`, { method: "POST" });
-      const data = await response.json() as { error?: string };
-      if (!response.ok) throw new Error(data.error ?? "撤销失败");
+      const message = locale === "en" ? `Revoking ${key.name} immediately disconnects every client using this key. Continue?` : `撤销「${key.name}」后，使用该 key 的客户端会立即失效。确定继续吗？`;
+      const revoked = await revokeMcpKey(key.id, message, (text) => window.confirm(text), fetch);
+      if (!revoked) return;
       setNotice(pick(locale, L.revokedNotice));
       await load();
     } catch (cause: unknown) {
@@ -98,7 +99,7 @@ export function McpKeysSettings({ initialKeys, canManage, locale = "zh-CN" }: { 
 
   return (
     <section className="overview-panel mcp-keys-panel">
-      <div className="overview-panel-heading"><span>06</span><h2>{pick(locale, L.heading)}</h2></div>
+      <div className="overview-panel-heading"><span>04</span><h2>{pick(locale, L.heading)}</h2></div>
       <p>{pick(locale, L.intro)}</p>
       <div className="mcp-guide">
         <span className="mcp-key-meta">{pick(locale, L.endpointLabel)}<code>{endpoint}</code></span>
@@ -151,12 +152,12 @@ export function McpKeysSettings({ initialKeys, canManage, locale = "zh-CN" }: { 
             {key.revokedAt ? (
               <span className="mcp-key-status revoked">{pick(locale, L.revokedPrefix)}{formatDate(key.revokedAt)}</span>
             ) : (
-              <span className="mcp-key-status active">{pick(locale, L.activeStatus)}{canManage ? <button className="mcp-key-revoke" type="button" disabled={pending} onClick={() => revoke(key.id)}>{pick(locale, L.revokeButton)}</button> : null}</span>
+              <span className="mcp-key-status active">{pick(locale, L.activeStatus)}{canManage ? <button className="mcp-key-revoke" type="button" disabled={pending} onClick={() => revoke(key)}>{pick(locale, L.revokeButton)}</button> : null}</span>
             )}
           </div>
         ))}
       </div>
-      {notice ? <p className="description-dialog-error release-notes-notice" role="status">{notice}</p> : null}
+      {notice ? <p className="description-dialog-error success-notice" role="status">{notice}</p> : null}
       {error ? <p className="description-dialog-error" role="alert">{error}</p> : null}
     </section>
   );

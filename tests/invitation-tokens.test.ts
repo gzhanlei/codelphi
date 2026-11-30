@@ -41,6 +41,33 @@ describe("invitation tokens", () => {
     expect(db.calls.some((call) => call.sql.includes("UPDATE organization_invitations SET status = 'accepted'"))).toBe(true);
   });
 
+  it("does not create duplicate membership when acceptance is repeated", async () => {
+    let status = "pending";
+    const memberships = new Map<string, { organizationId: number; userId: number; role: string }>();
+    const execute = vi.fn(async (sql: string, parameters: Array<string | number | null>) => {
+      if (sql.includes("FROM organization_invitations i JOIN organizations o")) {
+        return [status === "pending" ? [{ id: 12, organization_id: 1, name: "Default Workspace", email: "new@example.com", role: "viewer", status, expires_at: new Date(Date.now() + 60_000) }] : []];
+      }
+      if (sql.includes("SELECT id FROM users WHERE chandler_sub")) return [[{ id: 9 }]];
+      if (sql.includes("INSERT INTO organization_members")) {
+        const [organizationId, userId, role] = parameters as [number, number, string];
+        memberships.set(`${organizationId}:${userId}`, { organizationId, userId, role });
+        return [{ affectedRows: 1 }];
+      }
+      if (sql.includes("UPDATE organization_invitations SET status = 'accepted'")) {
+        status = "accepted";
+        return [{ affectedRows: 1 }];
+      }
+      return [{ affectedRows: 0 }];
+    });
+    const profile = { sub: "known-sub", email: "new@example.com" };
+    const token = "a".repeat(43);
+
+    await acceptOrganizationInvitation(profile, token, execute);
+    await expect(acceptOrganizationInvitation(profile, token, execute)).rejects.toThrow("invitation_invalid");
+    expect(memberships.size).toBe(1);
+  });
+
   it("rejects mismatched email addresses", async () => {
     const db = tokenDb();
     await expect(acceptOrganizationInvitation({ sub: "other", email: "other@example.com" }, "a".repeat(43), db.execute)).rejects.toThrow("invitation_email_mismatch");

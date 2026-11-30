@@ -17,7 +17,7 @@ const features: FeatureRow[] = [
 const scenarios: ScenarioRow[] = [
   { id: 11, featureId: 1, reference: "HP-1", context: "访客打开登录页", action: "扫码授权", outcome: "进入工作台", category: "happy", source: "generated", evidence: [{ path: "app/login.ts", startLine: 20, url: "https://github.com/o/r/blob/sha/app/login.ts#L20" }] },
   { id: 21, featureId: 2, reference: "HP-1", context: "在工作台里", action: "打开产品规格", outcome: "看到功能清单", category: "happy", source: "manual", evidence: [{ path: "app/spec.ts", startLine: 5 }] },
-  { id: 31, featureId: 3, reference: "HP-1", context: "有新发布", action: "打开发布稿", outcome: "看到本次变化", category: "happy", source: "generated", evidence: [] },
+  { id: 31, featureId: 3, reference: "HP-1", context: "有新发布", action: "打开发布变化", outcome: "看到本次变化", category: "happy", source: "generated", evidence: [] },
 ];
 
 function journey(order: number, name: string, tier: PresentationJourneyTier, refs: Array<[string, string]>, capabilityNames: string[] = []): PresentationJourney {

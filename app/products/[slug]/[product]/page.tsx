@@ -2,7 +2,6 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { AnalyzeButton } from "@/components/analyze-button";
-import { OverviewPublishButton } from "@/components/overview-publish-dialog";
 import { ProductDescriptionLine } from "@/components/product-description-line";
 import { AnalysisFeedbackButton } from "@/components/analysis-feedback-button";
 import { AppShell } from "@/components/app-shell";
@@ -41,7 +40,7 @@ type ProductDetails = NonNullable<Awaited<ReturnType<typeof getProductDetails>>>
 
 function detailsViewFor(view: string): ProductDetailsView {
   if (view === "spec" || view === "changes" || view === "map") return view;
-  return ["overview", "notes", "journeys", "settings"].includes(view) ? "overview" : "changes";
+  return ["overview", "journeys", "settings"].includes(view) ? "overview" : "changes";
 }
 
 /** 产品页主体：标题区、运行状态、视图 Tab 与视图内容；demo 与登录分支共用。 */
@@ -73,17 +72,16 @@ function ProductPageBody({ productBase, view, mode, featureId, details, overview
         </div>
         <div className="page-actions">
           {actions}
-          {details.releases[0] ? <OverviewPublishButton slug={details.product.slug} releaseId={details.releases[0].id} releaseTitle={details.releases[0].title} writeAccess={writeAccess} features={overview.changeGroups.map((group) => ({ featureName: group.featureName, added: group.added, changed: group.changed, removed: group.removed }))} /> : null}
           <details className="export-details"><summary>{pick(locale, PRODUCT_PAGE.export)}</summary><div className="export-details-menu"><a href={`/api/products/${details.product.slug}/spec.json`} target="_blank" rel="noreferrer">spec.json ↗</a><a href={`/api/products/${details.product.slug}/export/tests?format=gherkin`}>Gherkin ↓</a><a href={`/api/products/${details.product.slug}/export/tests?format=markdown`}>{pick(locale, PRODUCT_PAGE.exportCasesMarkdown)}</a><a href={`/api/products/${details.product.slug}/explainer`} target="_blank" rel="noreferrer">Explainer ↗</a></div></details>
         </div>
       </div>
       <RunStatus run={details.latestRun} locale={locale} />
       {details.driftCount > 0 ? <div className="drift-banner" role="status">⚠️ {details.driftCount}{pick(locale, PRODUCT_PAGE.driftBanner)}{driftFeatureId ? <Link className="drift-banner-link" href={featureHref(driftFeatureId)}>{pick(locale, PRODUCT_PAGE.driftBannerGo)}</Link> : null}</div> : null}
       {showFeedback && details.latestRun?.status === "failed" ? <AnalysisFeedbackButton slug={details.product.slug} /> : null}
-      <ProductTabs productBase={productBase} view={view} featureCount={details.features.length} releaseCount={details.releaseTotal} journeyCount={overview.journeyTotal} noteBadge={details.latestReleaseNote?.status === "draft" ? pick(locale, PRODUCT_PAGE.noteBadgeDraft) : details.latestReleaseNote?.status === "published" ? "✓" : undefined} showSettings={showSettings} locale={locale} />
+      <ProductTabs productBase={productBase} view={view} featureCount={details.features.length} releaseCount={details.releaseTotal} journeyCount={overview.journeyTotal} showSettings={showSettings} locale={locale} />
       {settings}
       {/* settings 是独立视图；ProductView 对未知 view 会静默落到发布变化，这里显式排除 */}
-      {view === "settings" ? null : <ProductView view={view} productSlug={details.product.slug} productBase={productBase} features={details.features} featureFlows={details.featureFlows} featureFlowErrors={details.featureFlowErrors} scenarios={details.scenarios} releases={details.releases} changes={details.changes} behaviorChanges={details.behaviorChanges} foldedChanges={details.foldedChanges} regressionTasks={details.regressionTasks} releaseTotal={details.releaseTotal} coverage={details.coverage} completeness={details.completeness} mode={mode} featureId={featureId} overview={overview} canEdit={canEdit} changelogHref={details.product.isPublicDemo ? `/share/changelog${productBase.replace(/^\/products/, "")}` : undefined} latestReleaseId={details.releases[0]?.id} locale={locale} />}
+      {view === "settings" ? null : <ProductView view={view} productSlug={details.product.slug} productBase={productBase} features={details.features} featureFlows={details.featureFlows} featureFlowErrors={details.featureFlowErrors} scenarios={details.scenarios} releases={details.releases} changes={details.changes} behaviorChanges={details.behaviorChanges} foldedChanges={details.foldedChanges} regressionTasks={details.regressionTasks} releaseTotal={details.releaseTotal} coverage={details.coverage} completeness={details.completeness} mode={mode} featureId={featureId} overview={overview} canEdit={canEdit} isDemo={writeAccess === "demo"} locale={locale} />}
     </>
   );
 }
@@ -93,7 +91,13 @@ function ProductPageBody({ productBase, view, mode, featureId, details, overview
 export default async function ProductPage({ params, searchParams }: { params: Promise<{ slug: string; product: string }>; searchParams: Promise<{ view?: string; mode?: string; feature?: string }> }) {
   const { slug: org, product: slug } = await params;
   const rawParams = await searchParams;
-  const { view = "overview", mode = "spec", feature } = await rawParams;
+  if (rawParams.view === "notes") {
+    const query = new URLSearchParams({ view: "changes" });
+    if (rawParams.mode) query.set("mode", rawParams.mode);
+    if (rawParams.feature) query.set("feature", rawParams.feature);
+    redirect(`${productBasePath(org, slug)}?${query.toString()}`);
+  }
+  const { view = "overview", mode = "spec", feature } = rawParams;
   const featureId = featureIdFromParam(feature);
   const locale = await resolveUiLocale();
   const user = await getSessionUser();

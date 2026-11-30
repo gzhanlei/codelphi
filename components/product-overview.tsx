@@ -42,7 +42,7 @@ export function CapabilitiesPanel({ data, locale = "zh-CN" }: { data: ProductOve
   const onlyAi = data.capabilities.every((capability) => capability.origin === "ai");
   return (
     <section className="overview-panel">
-      <div className="overview-panel-heading"><h2>{pick(locale, PRODUCT_OVERVIEW.capabilitiesHeading)}</h2><p>{pick(locale, onlyAi ? PRODUCT_OVERVIEW.capabilitiesNoteAi : PRODUCT_OVERVIEW.capabilitiesNote)}</p><Link className="overview-text-link" href={`${data.productBase}?view=spec`}>{pick(locale, PRODUCT_OVERVIEW.fullCapabilitiesLink)}</Link></div>
+      <div className="overview-panel-heading"><h2>{pick(locale, PRODUCT_OVERVIEW.capabilitiesHeading)}</h2><p>{pick(locale, onlyAi ? PRODUCT_OVERVIEW.capabilitiesNoteAi : PRODUCT_OVERVIEW.capabilitiesNote)}</p><Link className="overview-text-link" href={`${data.productBase}?view=spec`}>{pick(locale, PRODUCT_OVERVIEW.fullCapabilitiesLink).replace("{count}", String(data.capabilityTotal))}</Link></div>
       <CapabilityList capabilities={data.capabilities} locale={locale} />
     </section>
   );
@@ -84,28 +84,21 @@ function TaskEntriesPanel({ data, locale = "zh-CN" }: { data: ProductOverviewDat
   );
 }
 
-const STATUS_CHIPS: Record<string, { entry: typeof PRODUCT_OVERVIEW.chipDraft; className: string }> = {
-  draft: { entry: PRODUCT_OVERVIEW.chipDraft, className: "tl-chip-draft" },
-  published: { entry: PRODUCT_OVERVIEW.chipPublished, className: "tl-chip-published" },
-  unpublished: { entry: PRODUCT_OVERVIEW.chipUnpublished, className: "tl-chip-unpublished" },
-};
-
-/** 发布时间线：行为账本的发布点投影（日期 + 发布稿状态徽章 + 一句话），条目点击进入发布卡详情。连续零变化发布折叠为一组（details 展开，无 JS 依赖）。 */
+/** 发布时间线：日期、发布标题与一句话摘要。连续零变化发布折叠为一组。 */
 function ReleaseTimeline({ data, locale = "zh-CN" }: { data: ProductOverviewData; locale?: UiLocale }) {
   if (data.timelineGroups.length === 0) return null;
   const renderEntry = (entry: TimelineEntry) => {
-    const chip = entry.noteStatus ? STATUS_CHIPS[entry.noteStatus] : null;
     return (
       <div className="tl-item" key={entry.id}>
-        <div className="tl-date">{entry.dateLabel}{chip ? <span className={`tl-chip ${chip.className}`}>{pick(locale, chip.entry)}</span> : null}</div>
-        <Link className="tl-title" href={`?view=changes#release-${entry.id}`}>{entry.headline || entry.title}</Link>
+        <div className="tl-date">{entry.dateLabel}</div>
+        <Link className="tl-title" href={`?view=changes#release-${entry.id}`}>{entry.title}</Link>
         {entry.firstLine ? <p className="tl-summary">{entry.firstLine}</p> : null}
       </div>
     );
   };
   return (
     <section className="overview-panel">
-      <div className="overview-panel-heading"><h2>{pick(locale, PRODUCT_OVERVIEW.timelineHeading)}</h2><span className="overview-meta-inline">{data.freshness} · {data.analysisLabel}{data.headlineSource === "generated" ? `${pick(locale, PRODUCT_OVERVIEW.headlineGenerated)}${pick(locale, PRODUCT_OVERVIEW.evidenceFilesUnit).replace("{count}", String(data.headlineEvidence.length))}` : ""}</span><Link className="overview-text-link" href="?view=changes">{pick(locale, PRODUCT_OVERVIEW.allChanges)}</Link></div>
+      <div className="overview-panel-heading"><h2>{pick(locale, PRODUCT_OVERVIEW.timelineHeading)}</h2><Link className="overview-text-link" href="?view=changes">{pick(locale, PRODUCT_OVERVIEW.allChanges)}</Link></div>
       <div className="overview-timeline">
         {data.timelineGroups.map((group) => group.kind === "single"
           ? renderEntry(group.release)
@@ -120,13 +113,33 @@ function ReleaseTimeline({ data, locale = "zh-CN" }: { data: ProductOverviewData
   );
 }
 
+function TechnicalDetails({ data, locale }: { data: ProductOverviewData; locale: UiLocale }) {
+  const current = pick(locale, PRODUCT_OVERVIEW.technicalCurrent)
+    .replace("{features}", String(data.trust.featureCount))
+    .replace("{scenarios}", String(data.trust.scenarioCount))
+    .replace("{manualFeatures}", String(data.trust.manualFeatureCount))
+    .replace("{manualScenarios}", String(data.trust.manualScenarioCount));
+  const coverage = pick(locale, PRODUCT_OVERVIEW.technicalCoverage).replace("{count}", String(data.trust.evidencePathCount));
+  const headlineProvenance = data.headlineSource === "generated"
+    ? `${pick(locale, PRODUCT_OVERVIEW.headlineGenerated)}${pick(locale, PRODUCT_OVERVIEW.evidenceFilesUnit).replace("{count}", String(data.headlineEvidence.length))}`
+    : "";
+  return (
+    <details className="overview-technical" data-overview-technical="">
+      <summary>{pick(locale, PRODUCT_OVERVIEW.technicalSummary)}</summary>
+      <p>{data.freshness} · {data.analysisLabel}{headlineProvenance}</p>
+      <p>{current}</p>
+      <p>{coverage}</p>
+    </details>
+  );
+}
+
 export function ProductOverview({ data, canEdit = false, locale = "zh-CN" }: { data: ProductOverviewData; canEdit?: boolean; locale?: UiLocale }) {
   return (
     <div className="product-overview">
+      <TaskEntriesPanel data={data} locale={locale} />
+      <ProductFocus data={data.focus} locale={locale} />
       <CapabilitiesPanel data={data} locale={locale} />
       <JourneysPanel data={data} locale={locale} />
-      <ProductFocus data={data.focus} locale={locale} />
-      <TaskEntriesPanel data={data} locale={locale} />
       <div className="overview-ask">
         <section className="overview-panel">
           <div className="overview-panel-heading"><h2>{pick(locale, PRODUCT_OVERVIEW.askHeading)}</h2><p>{pick(locale, PRODUCT_OVERVIEW.askNote)}</p></div>
@@ -142,6 +155,7 @@ export function ProductOverview({ data, canEdit = false, locale = "zh-CN" }: { d
       <div className="overview-secondary">
         <ReleaseTimeline data={data} locale={locale} />
       </div>
+      <TechnicalDetails data={data} locale={locale} />
     </div>
   );
 }

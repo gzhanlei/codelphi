@@ -13,14 +13,14 @@ interface ActionControls {
   isPending: () => boolean;
   setPending: (action: string) => void;
   setError: (message: string) => void;
-  confirmDelete: () => boolean;
+  confirmDelete: (action: Action, kind: "github" | "repository") => boolean;
   refresh: () => void;
   runClient: typeof runConnectionAction;
 }
 
 export async function handleConnectionAction(id: number, action: Action, kind: "github" | "repository", controls: ActionControls) {
   if (controls.isPending()) return;
-  if (action === "delete" && !controls.confirmDelete()) return;
+  if ((action === "delete" || action === "disconnect") && !controls.confirmDelete(action, kind)) return;
   controls.setPending(action);
   controls.setError("");
   try {
@@ -50,7 +50,9 @@ export function ConnectionActions({ id, status, kind = "github" }: { id: number;
       isPending: () => pendingRef.current,
       setPending: updatePending,
       setError,
-      confirmDelete: () => window.confirm("删除后会清除 CoDelphi 保存的访问令牌，且不能撤销。确定删除此连接吗？"),
+      confirmDelete: (action) => window.confirm(action === "disconnect"
+        ? "断开后，CoDelphi 将停止使用此 GitHub 连接读取仓库。相关产品的自动分析可能暂停。确定断开吗？"
+        : "删除后会清除 CoDelphi 保存的访问令牌，且不能撤销。确定删除此连接吗？"),
       refresh: router.refresh,
       runClient: runConnectionAction,
     });
@@ -59,7 +61,7 @@ export function ConnectionActions({ id, status, kind = "github" }: { id: number;
   return (
     <>
       <ConnectionActionButtons pending={pending} status={status} kind={kind} onRun={run} />
-      <InlineMessage message={error} />
+      <InlineMessage message={error} tone={error ? "alert" : "status"} />
     </>
   );
 }

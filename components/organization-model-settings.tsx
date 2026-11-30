@@ -61,7 +61,7 @@ export function OrganizationModelSettings({ initial, canManage, locale = "zh-CN"
 
   return (
     <section className="overview-panel settings-panel">
-      <div className="overview-panel-heading"><span>07</span><h2>{pick(locale, L.heading)}</h2></div>
+      <div className="overview-panel-heading"><h2>{pick(locale, L.heading)}</h2></div>
       <p className="overview-note">{pick(locale, L.intro)}</p>
       {saved ? (
         <div className="settings-form">

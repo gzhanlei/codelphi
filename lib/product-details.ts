@@ -420,22 +420,6 @@ export async function getProductDetails(slug: string, organizationId?: number, o
   const afterSha = (runs as Array<{ status: string; errorMessage?: string; afterSha?: string | null }>)[0]?.afterSha;
   const source: EvidenceSource | undefined = repository && afterSha ? { owner: repository.owner, name: repository.name, revision: afterSha } : undefined;
 
-  // 发布稿状态（入口提亮 + 总览时间线）：全量映射（状态 + 合成标题）+ 最近一次发布的详细状态
-  const [noteRows] = await db.execute(
-    "SELECT id, release_id AS releaseId, status, headline FROM release_notes WHERE product_id = ?",
-    [product.id],
-  );
-  const releaseNotes = noteRows as Array<{ id: number; releaseId: number; status: string; headline: string | null }>;
-  const [noteDetailRows] = await db.execute(
-    `SELECT n.status, n.release_id AS releaseId, n.published_at AS publishedAt,
-            (SELECT COUNT(*) FROM release_note_blocks b WHERE b.release_note_id = n.id) AS blocks
-     FROM release_notes n
-     WHERE n.product_id = ? AND n.release_id = (SELECT id FROM releases WHERE product_id = ? ORDER BY committed_at DESC LIMIT 1)
-     LIMIT 1`,
-    [product.id, product.id],
-  );
-  const latestReleaseNote = (noteDetailRows as Array<{ status: string; releaseId: number; publishedAt: Date | null; blocks: number }>)[0] ?? null;
-
   // 产品理解层（migration 083）：总览与地图都需要旅程计数；发布变化与各 API 调用方不需要。
   // best-effort——表尚未创建或读取失败按「尚未生成」处理，不影响产品页。
   const presentation: ProductPresentationRow | null = overviewFamily
@@ -445,8 +429,6 @@ export async function getProductDetails(slug: string, organizationId?: number, o
   return {
     product: { ...product, descriptionEvidence: decorateEvidence(parseJsonValue(product.descriptionEvidence), source) },
     presentation,
-    releaseNotes,
-    latestReleaseNote: latestReleaseNote ?? null,
     repository,
     latestRun: (runs as Array<{ status: string; errorMessage?: string }>)[0],
     features,

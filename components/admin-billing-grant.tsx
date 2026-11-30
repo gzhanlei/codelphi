@@ -2,71 +2,126 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { pick, type UiLocale } from "@/lib/ui-locale";
+import { BILLING_GRANT } from "@/lib/ui-strings/admin";
+
+interface GrantReview {
+  email: string;
+  units: number;
+  reason: string;
+}
+
+type GrantResult = { kind: "success" | "error"; text: string } | null;
 
 /** 超管充值表单：按邮箱给任意用户发放 SAU（同 reason 幂等——重复提交不重复发放）。 */
-export function AdminBillingGrant() {
+export function AdminBillingGrant({ locale = "zh-CN" }: { locale?: UiLocale } = {}) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [units, setUnits] = useState("100");
-  const [reason, setReason] = useState(`manual-topup-${new Date().toISOString().slice(0, 10)}`);
+  const [reason, setReason] = useState("");
+  const [review, setReview] = useState<GrantReview | null>(null);
   const [pending, setPending] = useState(false);
-  const [result, setResult] = useState("");
+  const [result, setResult] = useState<GrantResult>(null);
 
-  async function grant() {
+  async function grant(confirmed: GrantReview) {
     setPending(true);
-    setResult("");
+    setResult(null);
     try {
       const response = await fetch("/api/admin/billing/grant", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, units: Number(units), reason }),
+        body: JSON.stringify(confirmed),
       });
       const data = await response.json();
       if (!response.ok) {
-        setResult(`失败（${response.status}）：${data.message ?? data.error ?? "未知错误"}`);
+        setResult({
+          kind: "error",
+          text: pick(locale, BILLING_GRANT.requestFailed)
+            .replace("{status}", String(response.status))
+            .replace("{message}", data.message ?? data.error ?? pick(locale, BILLING_GRANT.unknownError)),
+        });
         return;
       }
-      setResult(data.granted
-        ? `已发放 ${units} SAU 给 ${email}（钱包现余 ${data.newRemaining}）。`
-        : `同 reason 已发放过（幂等跳过），钱包现余 ${data.newRemaining}。`);
+      setResult({
+        kind: "success",
+        text: data.granted
+          ? pick(locale, BILLING_GRANT.granted)
+              .replace("{units}", String(confirmed.units))
+              .replace("{email}", confirmed.email)
+              .replace("{remaining}", String(data.newRemaining))
+          : pick(locale, BILLING_GRANT.idempotentReplay).replace("{remaining}", String(data.newRemaining)),
+      });
+      setReview(null);
       router.refresh();
     } catch (error) {
-      setResult(error instanceof Error ? error.message : "充值请求失败");
+      setResult({
+        kind: "error",
+        text: error instanceof Error ? error.message : pick(locale, BILLING_GRANT.networkFailed),
+      });
     } finally {
       setPending(false);
     }
   }
 
-  const valid = email.includes("@") && Number(units) > 0 && reason.trim().length >= 4;
+  const numericUnits = Number(units);
+  const trimmedReason = reason.trim();
+  const valid = email.includes("@") && Number.isInteger(numericUnits) && numericUnits > 0 && numericUnits <= 100_000 && trimmedReason.length >= 8;
   const missing = [
-    !email.includes("@") ? "用户邮箱" : null,
-    !(Number(units) > 0) ? "SAU 数量（≥1）" : null,
-    reason.trim().length < 4 ? "原因（至少 4 个字符）" : null,
+    !email.includes("@") ? pick(locale, BILLING_GRANT.missingEmail) : null,
+    !(Number.isInteger(numericUnits) && numericUnits > 0 && numericUnits <= 100_000) ? pick(locale, BILLING_GRANT.missingUnits) : null,
+    trimmedReason.length < 8 ? pick(locale, BILLING_GRANT.missingReason) : null,
   ].filter((item): item is string => item !== null);
+
+  function beginReview() {
+    if (!valid) return;
+    setResult(null);
+    setReview({ email: email.trim(), units: numericUnits, reason: trimmedReason });
+  }
 
   return (
     <div className="panel">
-      <h2>手工充值</h2>
-      <p>按邮箱给用户个人工作区的 Trial 钱包发放 SAU。同一 reason 只发放一次（重复提交幂等跳过）。</p>
+      <h2>{pick(locale, BILLING_GRANT.heading)}</h2>
+      <p>{pick(locale, BILLING_GRANT.body)}</p>
       <div className="invite-form" style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
         <label className="field" style={{ flex: "1 1 220px", minWidth: 220 }}>
-          <span>用户邮箱</span>
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="user@example.com" required />
+          <span>{pick(locale, BILLING_GRANT.emailLabel)}</span>
+          <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="user@example.com" required />
         </label>
         <label className="field" style={{ flex: "0 0 120px", width: 120, maxWidth: 120 }}>
-          <span>SAU 数量</span>
-          <input type="number" min={1} value={units} onChange={(e) => setUnits(e.target.value)} required />
+          <span>{pick(locale, BILLING_GRANT.unitsLabel)}</span>
+          <input type="number" min={1} max={100_000} step={1} value={units} onChange={(event) => setUnits(event.target.value)} required />
         </label>
-        <label className="field" style={{ flex: "1 1 200px", minWidth: 200 }}>
-          <span>原因（幂等标识，含日期）</span>
-          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={`manual-topup-${new Date().toISOString().slice(0, 10)}`} required />
+        <label className="field" style={{ flex: "1 1 240px", minWidth: 240 }}>
+          <span>{pick(locale, BILLING_GRANT.reasonLabel)}</span>
+          <input value={reason} onChange={(event) => setReason(event.target.value)} placeholder={pick(locale, BILLING_GRANT.reasonPlaceholder)} maxLength={120} required />
         </label>
-        <button className="primary-button" type="button" disabled={pending || !valid} onClick={grant}>
-          {pending ? "发放中…" : "发放"}
+        <button className="primary-button" type="button" disabled={pending || !valid} onClick={beginReview}>
+          {pick(locale, BILLING_GRANT.reviewButton)}
         </button>
-        {!valid && missing.length > 0 ? <p className="overview-note" style={{ margin: 0 }}>待填写：{missing.join("、")}，填写后「发放」按钮可用。</p> : null}
+        {!valid && missing.length > 0 ? <p className="overview-note" style={{ margin: 0 }}>{pick(locale, BILLING_GRANT.missingPrefix)}{missing.join(pick(locale, BILLING_GRANT.missingSeparator))}{pick(locale, BILLING_GRANT.missingSuffix)}</p> : null}
       </div>
-      {result ? <p className="success-text">{result}</p> : null}
+
+      {review ? (
+        <div className="overview-panel" role="group" aria-label={pick(locale, BILLING_GRANT.confirmHeading)}>
+          <h3>{pick(locale, BILLING_GRANT.confirmHeading)}</h3>
+          <p>{pick(locale, BILLING_GRANT.confirmBody)}</p>
+          <dl>
+            <div><dt>{pick(locale, BILLING_GRANT.emailLabel)}</dt><dd><strong>{review.email}</strong></dd></div>
+            <div><dt>{pick(locale, BILLING_GRANT.unitsLabel)}</dt><dd><strong>{review.units} SAU</strong></dd></div>
+            <div><dt>{pick(locale, BILLING_GRANT.reasonLabel)}</dt><dd><strong>{review.reason}</strong></dd></div>
+          </dl>
+          <div className="page-actions">
+            <button className="primary-button" type="button" disabled={pending} onClick={() => grant(review)}>
+              {pending ? pick(locale, BILLING_GRANT.granting) : pick(locale, BILLING_GRANT.confirmHeading)}
+            </button>
+            <button className="secondary-button" type="button" disabled={pending} onClick={() => { setReview(null); setResult(null); }}>
+              {pick(locale, BILLING_GRANT.cancel)}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {result ? <p role={result.kind === "error" ? "alert" : "status"} className={result.kind === "error" ? "error-text" : "success-text"}>{result.text}</p> : null}
     </div>
   );
 }

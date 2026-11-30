@@ -37,4 +37,16 @@ describe("organization invite route redirect", () => {
     const response = await POST(inviteRequest("https://localhost:3008"));
     expect(response.headers.get("location")).toBe("https://codelphi.com/organizations?invited=invitation_pending&inviteUrl=https%3A%2F%2Fcodelphi.com%2Finvitations%2Faccept%3Ftoken%3Dabc&emailSent=true");
   });
+
+  it("returns to the form with safe error state and preserved input on failure", async () => {
+    vi.mocked(inviteOrganizationMember).mockRejectedValue(new Error("SMTP password should not be exposed"));
+    const response = await POST(inviteRequest("https://localhost:3008"));
+    expect(response.status).toBe(303);
+    const location = response.headers.get("location")!;
+    expect(location).toContain("/organizations?error=invite_failed");
+    expect(location).toContain("email=partner%40example.com");
+    expect(location).toContain("role=editor");
+    expect(location).not.toContain("SMTP");
+    expect(location).not.toContain("password");
+  });
 });

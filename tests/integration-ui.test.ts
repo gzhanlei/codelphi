@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { IntegrationMessage } from "../components/integration-message";
+
 import { connectionStatusLabel, hasProductCredentials, integrationFeedback, integrationMessageClass, manifestCallbackPath, patPresentation, parseConnectionId } from "../lib/integration-ui";
 
 describe("integration presentation models", () => {
@@ -29,5 +33,10 @@ describe("integration presentation models", () => {
     expect(patPresentation(false).optionLabel).toBe("选择 GitHub App 安装");
     expect(parseConnectionId("9")).toBe(9);
     expect(parseConnectionId("")).toBeNull();
+  });
+
+  it("announces integration errors and successes to screen readers", () => {
+    expect(renderToStaticMarkup(createElement(IntegrationMessage, { message: "失败", isError: true }))).toContain('role="alert"');
+    expect(renderToStaticMarkup(createElement(IntegrationMessage, { message: "成功", isError: false }))).toContain('role="status"');
   });
 });

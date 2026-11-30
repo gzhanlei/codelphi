@@ -19,7 +19,7 @@ const leafFeatures: FeatureRow[] = [
 const happyScenarios: ScenarioRow[] = [
   { id: 11, featureId: 1, reference: "HP-1", context: "访客打开登录页", action: "扫码授权", outcome: "进入工作台", category: "happy", source: "generated", evidence: [{ path: "app/login.ts", startLine: 20 }] },
   { id: 21, featureId: 2, reference: "HP-1", context: "在工作台里", action: "打开产品规格", outcome: "看到功能清单", category: "happy", source: "manual", evidence: [{ path: "app/spec.ts", startLine: 5 }] },
-  { id: 31, featureId: 3, reference: "HP-1", context: "有新发布", action: "打开发布稿", outcome: "看到本次变化", category: "happy", source: "generated", evidence: [{ path: "app/notes.ts", startLine: 9 }] },
+  { id: 31, featureId: 3, reference: "HP-1", context: "有新发布", action: "打开发布变化", outcome: "看到本次变化", category: "happy", source: "generated", evidence: [{ path: "app/notes.ts", startLine: 9 }] },
 ];
 
 function journey(order: number, name: string, tier: PresentationJourney["tier"], refs: Array<[string, string]>, capabilityNames: string[] = []): PresentationJourney {
@@ -92,6 +92,44 @@ describe("overview capability sourcing chain", () => {
     ]) });
     expect(partial.capabilities.map((card) => [card.name, card.members?.map((member) => member.name)])).toEqual([["只剩一个成员", ["发布"]]]);
   });
+  it("caps flat cards at six after selection while retaining the total and full question capabilities", () => {
+    const features: FeatureRow[] = Array.from({ length: 8 }, (_, index) => ({ id: index + 1, name: `功能 ${index + 1}`, summary: "s", parentId: null, source: "generated" }));
+    const overview = build({
+      features,
+      scenarios: [],
+      scenarioStats: { total: 36, manual: 0, countByFeature: Object.fromEntries(features.map((feature) => [feature.id, feature.id])) },
+    });
+    expect(overview.capabilities).toHaveLength(6);
+    expect(overview.capabilities.map((card) => card.id)).toEqual([8, 7, 6, 5, 4, 3]);
+    expect(overview.capabilityTotal).toBe(8);
+    expect(overview.questionCapabilities).toHaveLength(8);
+  });
+
+  it("applies the same six-card cap to manual business domains", () => {
+    const features: FeatureRow[] = Array.from({ length: 7 }, (_, index) => [
+      { id: 100 + index, name: `业务域 ${index + 1}`, summary: "domain", parentId: null, source: "manual" as const },
+      { id: 200 + index, name: `子功能 ${index + 1}`, summary: "leaf", parentId: 100 + index, source: "generated" as const },
+    ]).flat();
+    const overview = build({
+      features,
+      scenarios: [],
+      scenarioStats: { total: 7, manual: 0, countByFeature: Object.fromEntries(features.filter((feature) => feature.parentId !== null).map((feature) => [feature.id, 1])) },
+    });
+    expect(overview.capabilities).toHaveLength(6);
+    expect(overview.capabilities.every((card) => card.origin === "domains")).toBe(true);
+    expect(overview.capabilityTotal).toBe(7);
+  });
+
+  it("applies the same six-card cap to AI capability groups without changing their projection", () => {
+    const features: FeatureRow[] = Array.from({ length: 7 }, (_, index) => ({ id: index + 1, name: `功能 ${index + 1}`, summary: "s", parentId: null, source: "generated" }));
+    const capabilities = features.map((feature, index) => ({ id: `capability-${index + 1}`, name: `AI 能力 ${index + 1}`, summary: "s", featureNames: [feature.name] }));
+    const overview = build({ features, scenarios: [], presentation: presentationRow([], capabilities) });
+    expect(overview.capabilities).toHaveLength(6);
+    expect(overview.capabilities.map((card) => card.name)).toEqual(capabilities.slice(0, 6).map((capability) => capability.name));
+    expect(overview.capabilities.every((card) => card.origin === "ai")).toBe(true);
+    expect(overview.capabilityTotal).toBe(7);
+    expect(overview.presentation?.capabilities).toHaveLength(7);
+  });
 });
 
 describe("overview journey highlights", () => {
@@ -148,17 +186,20 @@ describe("overview rendering with the understanding layer", () => {
     expect(html).toContain("2 个功能 · 2 个场景");
   });
 
-  it("inserts the journeys panel between capabilities and recent changes", () => {
-    const html = renderToStaticMarkup(createElement(ProductOverview, { data: withJourneys() }));
-    const capabilitiesAt = html.indexOf("当前核心能力");
-    const journeysAt = html.indexOf("典型使用场景");
-    const focusAt = html.indexOf("最近重要变化");
-    expect(capabilitiesAt).toBeGreaterThan(-1);
-    expect(journeysAt).toBeGreaterThan(capabilitiesAt);
-    expect(focusAt).toBeGreaterThan(journeysAt);
-    // 既有版式约束不回归：能力标题只出现一次；任务入口在规格问答之前（时间线顺序由带发布的既有用例覆盖）
+  it("uses the approved task, focus, capability, journey, ask, timeline and technical order", () => {
+    const html = renderToStaticMarkup(createElement(ProductOverview, { data: build({
+      presentation: presentationRow([
+        journey(1, "登录后查看规格", "headline", [["登录", "HP-1"], ["规格", "HP-1"]]),
+        journey(2, "从规格到发布", "capability", [["规格", "HP-1"], ["发布", "HP-1"]], ["账户与规格"]),
+      ]),
+      releases: [{ id: 8, title: "首版", summary: "Summary", sha: "abcdef123456", url: "", committedAt: new Date("2026-11-01"), specVersionId: 8 }],
+    }) }));
+    const orderedHeadings = ["你想了解什么？", "需要处理", "最近重要变化", "当前核心能力", "典型使用场景", "规格问答", "发布时间线", "规格、分析与证据"];
+    const positions = orderedHeadings.map((heading) => html.indexOf(heading));
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    // 既有版式约束不回归：能力标题只出现一次。
     expect(html.match(/当前核心能力/g)).toHaveLength(1);
-    expect(html.indexOf("你想了解什么？")).toBeLessThan(html.indexOf("规格问答"));
     // 精简卡：起点 → 终点 + 步数，不放完整步骤
     expect(html).toContain("起点");
     expect(html).toContain("访客打开登录页");
@@ -184,7 +225,11 @@ describe("overview rendering with the understanding layer", () => {
     expect(html).toContain("AI-summarized");
     expect(html).toContain("Starting point");
     expect(html).toContain("All use cases (1)");
-    for (const leaked of ["当前核心能力", "典型使用场景", "起点", "终点", "AI 归纳", "完整能力（规格）", "全部使用场景", "查看成员功能", "尚未经人工确认"]) {
+    expect(html).toContain("All capabilities (1)");
+    expect(html).toContain("Spec, analysis and evidence");
+    expect(html).toContain("Current spec:");
+    expect(html).toContain("deduplicated evidence paths");
+    for (const leaked of ["当前核心能力", "典型使用场景", "起点", "终点", "AI 归纳", "全部能力（", "全部使用场景", "查看成员功能", "尚未经人工确认", "规格、分析与证据", "当前规格：", "生成分析不保证"]) {
       expect(html, leaked).not.toContain(leaked);
     }
   });

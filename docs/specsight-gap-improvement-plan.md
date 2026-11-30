@@ -1,5 +1,7 @@
 # CoDelphi 改进计划：补齐分发层与覆盖披露
 
+> 2026-11-30 状态补充：发布稿及其公开 Changelog 已下线；文中相关段落仅作历史设计记录，不代表当前能力。
+
 > 日期：2026-11-09
 > 来源：specsight.app 竞品调研 + CoDelphi 代码库只读调研
 > 基线：`product-capability-maturity-roadmap.md` v1（2026-11-08 冻结）、`product-roadmap.md` M1–M13、`first-analysis-coverage-2026-11-08.md`、`pilot-blind-eval-superset-2026-11-08.md`

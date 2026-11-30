@@ -72,8 +72,24 @@ describe("dashboard product readiness", () => {
     }
   });
 
-  it("renders useful empty states", () => {
-    expect(renderToStaticMarkup(createElement(ProductGrid, { products: [] }))).toContain("还没有接入产品");
+  it("gives editors a first-product CTA and three onboarding steps without database setup instructions", () => {
+    const html = renderToStaticMarkup(createElement(ProductGrid, { products: [], canAddProduct: true }));
+    expect(html).toContain("还没有接入产品");
+    expect(html).toContain("添加第一个产品");
+    expect(html).toContain('href="/products/new"');
+    expect(html.match(/class="onboarding-step"/g)).toHaveLength(3);
+    expect(html).not.toContain("db:seed");
+    expect(html).not.toContain("MySQL");
+  });
+
+  it("gives viewers ask-editor guidance instead of an editor CTA", () => {
+    const html = renderToStaticMarkup(createElement(ProductGrid, { products: [], canAddProduct: false }));
+    expect(html).toContain("请联系工作区编辑者或所有者接入第一个产品");
+    expect(html).not.toContain('href="/products/new"');
+    expect(html).not.toContain("onboarding-step");
+  });
+
+  it("keeps the empty release timeline guidance", () => {
     expect(renderToStaticMarkup(createElement(ReleaseTimeline, { releases: [] }))).toContain("完成第一次代码分析后");
   });
 });

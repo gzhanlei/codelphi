@@ -9,12 +9,14 @@ import type { LocaleEntry } from "./ui-locale";
 /** 主导航/公开导航（app-shell.tsx / public-shell.tsx 共用键）。 */
 export const NAV_LABELS = {
   overview: { "zh-CN": "产品总览", en: "Products" },
+  publicHome: { "zh-CN": "首页", en: "Home" },
   organizations: { "zh-CN": "我的工作区", en: "Workspaces" },
   adminFeedback: { "zh-CN": "反馈管理", en: "Feedback" },
   adminPay: { "zh-CN": "支付管理", en: "Payments" },
   adminCosts: { "zh-CN": "成本观测", en: "Costs" },
   integrations: { "zh-CN": "代码仓库", en: "Repositories" },
   mcp: { "zh-CN": "MCP", en: "MCP" },
+  radarGuide: { "zh-CN": "Radar 使用指南", en: "Radar guide" },
   settings: { "zh-CN": "设置", en: "Settings" },
   pricing: { "zh-CN": "套餐与定价", en: "Pricing" },
   terms: { "zh-CN": "服务条款", en: "Terms" },
@@ -34,6 +36,13 @@ export const COMMON_LABELS = {
   demoBadge: { "zh-CN": "演示模式", en: "Demo mode" },
   demoNote: { "zh-CN": "只读演示，编辑不可保存", en: "Read-only demo; edits are not saved" },
   chandlerSignIn: { "zh-CN": "使用 Chandler 登录", en: "Sign in with Chandler" },
+} satisfies Record<string, LocaleEntry>;
+
+export const APP_STATUS = {
+  loading: { "zh-CN": "正在加载页面…", en: "Loading page…" },
+  errorTitle: { "zh-CN": "页面暂时无法显示", en: "This page is temporarily unavailable" },
+  errorBody: { "zh-CN": "请重试。如果问题持续出现，请稍后再来。", en: "Try again. If the problem continues, please come back later." },
+  retry: { "zh-CN": "重试", en: "Try again" },
 } satisfies Record<string, LocaleEntry>;
 
 export const BRAND_TAGLINE: LocaleEntry = { "zh-CN": "产品变化雷达", en: "Product change radar" };

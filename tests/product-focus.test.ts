@@ -128,6 +128,7 @@ describe("product focus rendering", () => {
     expect(html).toContain("需要处理");
     expect(html).toContain("需要确认（1）");
     expect(html).not.toContain("当前没有需要处理的事项");
+    expect(html.indexOf("需要处理")).toBeLessThan(html.indexOf("最近重要变化"));
     expect(html).toContain("含 AI 提取的候选变化；全部内容需人工确认");
     expect(html).not.toContain("部分产品能力");
     expect(html).not.toContain("当前核心能力");

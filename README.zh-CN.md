@@ -132,7 +132,7 @@ npm run dev
 
 ## 让 AI 编程助手接入（MCP）
 
-CoDelphi 提供 13 个 MCP 工具（12 只读 + 1 个反馈通道）：改文件前 `lookup_by_files` 反查改动会碰哪些功能与场景；`search_scenarios` 检索带源码证据的行为约定；push 后 `list_releases` / `get_release` 核对实际变化；`send_feedback` 上报账本与代码不符，由 AI 裁决管线自动核实处置。
+CoDelphi 提供 16 个 MCP 工具（15 只读 + 1 个反馈通道）：改文件前 `lookup_by_files` 反查改动会碰哪些功能与场景；`ask_behavior` / `search_scenarios` 检索带源码证据的行为约定；push 后 `wait_for_release` / `reconcile_release` 核对实际变化；`send_feedback` 上报账本与代码不符，由 AI 裁决管线自动核实处置。
 
 1. 在 codelphi.com 设置页「MCP key 管理」创建组织级只读 key——连接向导直接生成所用客户端的 `mcpServers` 配置；公开页 <https://codelphi.com/mcp> 有完整指引（支持 MCP 自动发现与 OAuth 动态注册）。
 2. 把配置写入你的 AI 编程助手。
@@ -140,7 +140,7 @@ CoDelphi 提供 13 个 MCP 工具（12 只读 + 1 个反馈通道）：改文件
 
 ## 数据与安全边界
 
-- 只保存 Chandler `sub`、邮箱、显示名和头像，不保存密码或 OAuth token；会话有效期 7 天。
+- 账号资料只保存 Chandler `sub`、邮箱、显示名和头像，不保存密码；支付流程使用的 Chandler access/refresh token 加密存储。会话有效期 7 天。
 - AI 只能引用本次读取的代码或 diff 文件；代码仅发送给配置的 AI 网关。
 - GitHub 优先使用按仓库授权的 GitHub App Installation Token，服务端共享 PAT 仅作兼容回退。
 - **已知边界**：路径守卫只防引用幻觉，不防语义幻觉——真实行号配错误解读照样通过校验。证据覆盖率不是结论正确性，输出应经人工核实后采纳。

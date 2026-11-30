@@ -29,8 +29,11 @@ function DemoExports({ slug, locale }: { slug: string; locale: "zh-CN" | "en" })
 }
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; next?: string }> }) {
-  if (await getSessionUser()) redirect("/");
   const { error, next } = await searchParams;
+  const destination = safeNextPath(next);
+  if (await getSessionUser()) redirect(destination);
+  const registerHref = destination === "/" ? "/register" : `/register?next=${encodeURIComponent(destination)}`;
+  const oauthHref = destination === "/" ? "/auth/login" : `/auth/login?next=${encodeURIComponent(destination)}`;
   const demo = await loadPublicDemoProduct();
   const locale = await resolveUiLocale();
   const [headlineLine1, headlineLine2] = pick(locale, LOGIN.headline).split("\n");
@@ -43,7 +46,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <h1>{headlineLine1}<br />{headlineLine2}</h1>
           <p>{pick(locale, LOGIN.statement)}</p>
         </div>
-        <div className="auth-foot">SOURCE-BACKED RELEASE NOTES</div>
+        <div className="auth-foot">SOURCE-BACKED PRODUCT CHANGES</div>
       </section>
       <section className="auth-panel">
         <div style={{ display: "flex", justifyContent: "flex-end", padding: "12px 16px 0" }}>
@@ -55,16 +58,19 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <p>{pick(locale, LOGIN.chandlerIntro)}</p>
           <LoginError error={error} />
           {/* 自建登录表单（Chandler 密码通道）；?next= 经 safeNextPath 校验后透传给成功跳转 */}
-          <LoginForm locale={locale} next={safeNextPath(next)} />
-          <small className="auth-alt-links">{pick(locale, AUTH_FORM.needAccount)} <Link href="/register">{pick(locale, AUTH_FORM.goRegister)}</Link></small>
-          <small><Link href="/auth/login">{pick(locale, LOGIN.chandlerButton)}</Link> · {pick(locale, LOGIN.allChandlerUsers)}</small>
-          <small><Link href="/data-notice">{pick(locale, { "zh-CN": "数据说明", en: "Data notice" })}</Link>{pick(locale, { "zh-CN": "：源码仅发送给部署配置的 AI 网关及其上游，不用于模型训练。", en: ": source code is sent only to the configured AI gateway and its upstream; it is not used for model training." })}</small>
+          <LoginForm locale={locale} next={destination} />
+          <small className="auth-alt-links">{pick(locale, AUTH_FORM.needAccount)} <Link href={registerHref}>{pick(locale, AUTH_FORM.goRegister)}</Link></small>
+          <small className="auth-secondary-options"><Link className="auth-secondary-link" href={oauthHref}>{pick(locale, LOGIN.chandlerButton)}</Link> · {pick(locale, LOGIN.allChandlerUsers)}</small>
+          <small className="auth-data-notice"><Link href="/data-notice">{pick(locale, { "zh-CN": "数据说明", en: "Data notice" })}</Link>{pick(locale, { "zh-CN": "：源码仅发送给部署配置的 AI 网关及其上游，不用于模型训练。", en: ": source code is sent only to the configured AI gateway and its upstream; it is not used for model training." })}</small>
           {demo ? (
-            <div className="demo-entry">
+            <div className="demo-entry auth-secondary">
               <strong>{pick(locale, LOGIN.demoEntryTitle)}</strong>
               <p>{demo.name}{pick(locale, LOGIN.demoEntryBody)}</p>
-              <Link className="secondary-button" href={demo.organizationSlug ? `/products/${demo.organizationSlug}/${demo.slug}` : `/products/${demo.slug}`}>{pick(locale, LOGIN.demoEnter)}</Link>
-              <DemoExports slug={demo.slug} locale={locale} />
+              <Link className="auth-demo-link" href={demo.organizationSlug ? `/products/${demo.organizationSlug}/${demo.slug}` : `/products/${demo.slug}`}>{pick(locale, LOGIN.demoEnter)}</Link>
+              <details className="demo-export-details">
+                <summary>{pick(locale, LOGIN.demoExportsTitle)}</summary>
+                <DemoExports slug={demo.slug} locale={locale} />
+              </details>
             </div>
           ) : null}
         </div>

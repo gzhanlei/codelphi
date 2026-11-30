@@ -8,11 +8,12 @@ import { errorMessage } from "@/lib/error-message";
 import { useDemoGuard } from "./demo-mode";
 
 /** P1 核实动作入口：只读 demo 由 demo guard 拦截；非 editor 由服务端拒绝。 */
-export function VerifySpecButton({ slug, entityType, entityId, item }: {
+export function VerifySpecButton({ slug, entityType, entityId, item, canEdit = true }: {
   slug: string;
   entityType: SpecEntityType;
   entityId: number;
   item: { verifiedAt?: Date | string | null; verifiedBy?: string | null; staleSince?: Date | string | null };
+  canEdit?: boolean;
 }) {
   const router = useRouter();
   const guard = useDemoGuard();
@@ -47,9 +48,9 @@ export function VerifySpecButton({ slug, entityType, entityId, item }: {
       <span className={`verification-badge ${state}`} title={state === "verified" && item.verifiedBy ? `由 ${item.verifiedBy} 核实` : undefined}>
         {verificationLabels[state]}
       </span>
-      <button className="text-button" type="button" disabled={pending} onClick={() => void verify()}>
+      {canEdit ? <button className="text-button" type="button" disabled={pending} onClick={() => void verify()}>
         {pending ? "核实中…" : state === "verified" ? "重新核实" : "标记已核实"}
-      </button>
+      </button> : null}
       {error ? <span className="verification-error" role="alert">{error}</span> : null}
     </span>
   );

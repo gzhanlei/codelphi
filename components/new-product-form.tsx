@@ -31,7 +31,7 @@ export async function handleProductCreation(input: ProductInput, controls: Produ
   }
 }
 
-export function NewProductForm({ connections, hasServerToken, defaultOutputLanguage, locale = "zh-CN" }: { connections: Array<{ id: number; accountLogin: string }>; hasServerToken: boolean; defaultOutputLanguage?: OutputLanguage; locale?: UiLocale }) {
+export function NewProductForm({ connections, hasServerToken, defaultOutputLanguage, modelConfigured = true, locale = "zh-CN" }: { connections: Array<{ id: number; accountLogin: string }>; hasServerToken: boolean; defaultOutputLanguage?: OutputLanguage; modelConfigured?: boolean; locale?: UiLocale }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
@@ -71,7 +71,7 @@ export function NewProductForm({ connections, hasServerToken, defaultOutputLangu
     <form className="product-form" onSubmit={submit}>
       <ProductInformationSection name={name} slug={slug} description={description} outputLanguage={outputLanguage} locale={locale} onNameChange={updateName} onSlugChange={updateSlug} onDescriptionChange={setDescription} onOutputLanguageChange={setOutputLanguage} />
       <RepositorySection repository={repository} defaultBranch={defaultBranch} connectionId={connectionId} connections={connections} hasServerToken={hasServerToken} locale={locale} onRepositoryChange={setRepository} onBranchChange={setDefaultBranch} onConnectionChange={setConnectionId} />
-      <ProductSubmissionSection analyze={analyze} error={error} pending={pending} onAnalyze={setAnalyze} />
+      <ProductSubmissionSection analyze={analyze} error={error} pending={pending} modelConfigured={modelConfigured} locale={locale} onAnalyze={setAnalyze} />
     </form>
   );
 }

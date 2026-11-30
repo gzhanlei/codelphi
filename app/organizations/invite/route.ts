@@ -32,8 +32,10 @@ export async function POST(request: Request) {
       url.searchParams.set("emailSent", String(result.emailSent));
     }
     return NextResponse.redirect(url, { status: 303 });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "invite_failed";
-    return NextResponse.json({ error: message }, { status: 400 });
+  } catch {
+    const url = new URL("/organizations?error=invite_failed", appUrl());
+    if (input.email) url.searchParams.set("email", input.email);
+    if (input.role === "editor" || input.role === "viewer") url.searchParams.set("role", input.role);
+    return NextResponse.redirect(url, { status: 303 });
   }
 }

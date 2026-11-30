@@ -8,9 +8,7 @@ import { deleteConfirmedFeature } from "@/lib/spec-editor-client";
 import { errorMessage } from "@/lib/error-message";
 import { entityId, featureHref, scenariosForFeature, scenariosForFeatureTree } from "@/lib/spec-editor-ui";
 import { FeatureTree } from "./feature-tree";
-import { SpecSearch } from "./spec-search";
-import { SpecAsk } from "./spec-ask";
-import { SpecImpactQuery } from "./impact-query";
+import { SpecQueryPanel } from "./spec-query-panel";
 import { useDemoGuard } from "./demo-mode";
 import { FeatureEditor, SpecDetail, type FeatureEditorMode } from "./spec-workspace-content";
 import type { CoverageReceiptRow } from "@/lib/analysis-coverage";
@@ -22,7 +20,7 @@ import { COVERAGE, LEDGER, SPEC_EDITOR } from "@/lib/ui-strings/product";
 import type { FeatureFlowGraph } from "@/lib/semantic-feature-flow";
 
 
-export function SpecWorkspace({ slug, productBase, tree, feature, scenarios, mode, completeness, featureFlows, featureFlowErrors, locale = "zh-CN" }: { slug: string; productBase: string; tree: FeatureTreeItem[]; feature?: FeatureRow; scenarios: ScenarioRow[]; mode: string; coverage?: CoverageReceiptRow | null; completeness?: CompletenessLedgerRow | null; featureFlows?: Map<string, FeatureFlowGraph>; featureFlowErrors?: Map<string, string>; locale?: UiLocale }) {
+export function SpecWorkspace({ slug, productBase, tree, feature, scenarios, mode, completeness, featureFlows, featureFlowErrors, canEdit = true, isDemo = false, locale = "zh-CN" }: { slug: string; productBase: string; tree: FeatureTreeItem[]; feature?: FeatureRow; scenarios: ScenarioRow[]; mode: string; coverage?: CoverageReceiptRow | null; completeness?: CompletenessLedgerRow | null; featureFlows?: Map<string, FeatureFlowGraph>; featureFlowErrors?: Map<string, string>; canEdit?: boolean; isDemo?: boolean; locale?: UiLocale }) {
   const router = useRouter();
   const guard = useDemoGuard();
   const [editor, setEditor] = useState<FeatureEditorMode>(null);
@@ -33,7 +31,7 @@ export function SpecWorkspace({ slug, productBase, tree, feature, scenarios, mod
   const featureFlowErrorCode = feature ? featureFlowErrors?.get(specFeatureKey(feature.name)) : undefined;
 
   async function removeFeature() {
-    if (guard()) return;
+    if (!canEdit || guard()) return;
     const deleted = await deleteConfirmedFeature(feature).catch((cause) => {
       setError(errorMessage(cause, pick(locale, SPEC_EDITOR.deleteFeatureError)));
       return false;
@@ -43,7 +41,7 @@ export function SpecWorkspace({ slug, productBase, tree, feature, scenarios, mod
 
   // 只读 demo 下编辑面板不该打开：所有编辑入口先过 demo guard，保存时再拦一次。
   const openEditor = (mode: FeatureEditorMode) => {
-    if (guard()) return;
+    if (!canEdit || guard()) return;
     setEditor(mode);
   };
 
@@ -69,15 +67,11 @@ export function SpecWorkspace({ slug, productBase, tree, feature, scenarios, mod
         {pick(locale, COVERAGE.runtimeBlindSpotTail)}
       </p>
       </div>
-      <div className="spec-search-bar">
-        <SpecSearch slug={slug} productBase={productBase} />
-        <SpecImpactQuery slug={slug} productBase={productBase} />
-        <SpecAsk slug={slug} productBase={productBase} locale={locale} />
-      </div>
-      <FeatureTree slug={slug} items={tree} selectedId={entityId(feature)} onCreateRoot={() => openEditor("root")} />
+      <SpecQueryPanel slug={slug} productBase={productBase} locale={locale} />
+      <FeatureTree slug={slug} items={tree} selectedId={entityId(feature)} onCreateRoot={() => openEditor("root")} canEdit={canEdit} />
       <div className="spec-detail">
-        <FeatureEditor slug={slug} editor={editor} feature={feature} onSaved={(id) => { setEditor(null); router.push(featureHref(id)); }} onClose={() => setEditor(null)} />
-        <SpecDetail slug={slug} productBase={productBase} feature={feature} scenarios={featureScenarios} implementationScenarios={implementationScenarios} mode={mode} error={error} featureFlow={featureFlow} featureFlowErrorCode={featureFlowErrorCode} onEdit={() => openEditor("edit")} onDelete={removeFeature} onCreateChild={() => openEditor("child")} onCreateRoot={() => openEditor("root")} locale={locale} />
+        {canEdit ? <FeatureEditor slug={slug} editor={editor} feature={feature} onSaved={(id) => { setEditor(null); router.push(featureHref(id)); }} onClose={() => setEditor(null)} /> : null}
+        <SpecDetail slug={slug} productBase={productBase} feature={feature} scenarios={featureScenarios} implementationScenarios={implementationScenarios} mode={mode} error={error} featureFlow={featureFlow} featureFlowErrorCode={featureFlowErrorCode} onEdit={() => openEditor("edit")} onDelete={removeFeature} onCreateChild={() => openEditor("child")} onCreateRoot={() => openEditor("root")} canEdit={canEdit} isDemo={isDemo} locale={locale} />
       </div>
     </div>
   );

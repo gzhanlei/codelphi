@@ -116,6 +116,20 @@ describe("connection action controls", () => {
     expect(cancelled.setPending).not.toHaveBeenCalled();
   });
 
+  it("requires confirmation for both disconnect and delete", async () => {
+    const disconnect = controls();
+    disconnect.confirmDelete.mockReturnValue(false);
+    await handleConnectionAction(9, "disconnect", "github", disconnect);
+    expect(disconnect.confirmDelete).toHaveBeenCalledWith("disconnect", "github");
+    expect(disconnect.runClient).not.toHaveBeenCalled();
+    expect(disconnect.setPending).not.toHaveBeenCalled();
+
+    const deleted = controls();
+    await handleConnectionAction(9, "delete", "repository", deleted);
+    expect(deleted.confirmDelete).toHaveBeenCalledWith("delete", "repository");
+    expect(deleted.runClient).toHaveBeenCalledWith(9, "delete", "repository");
+  });
+
   it("refreshes after a successful action and always releases pending", async () => {
     const subject = controls();
     await handleConnectionAction(9, "delete", "repository", subject);

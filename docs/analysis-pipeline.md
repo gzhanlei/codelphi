@@ -176,7 +176,7 @@ superset 实测（run 63）：sourceCoverage partial（35/2149，diff 57/120 入
 
 ## 11. changes 截断影响边界（R2 确认，2026-11-11）
 
-合并层的 changes 截断帽 150（`lib/extraction-merge.ts`，截断事实经 `mergeStats.changesTruncated` 计入完整性账本 mergeIntegrity，>0 即 partial）**只作用于 `changes` 展示表（changelog 层）**。回归任务链路不受影响——证据链：`ensureRegressionTasks`（`lib/regression-tasks.ts`）的数据源是 `spec_changes`（spec-diff 从功能/场景派生，无 150 帽）与 `release_files`（行为文件清单），不读 `changes` 表。行为变化列表页（`loadBehaviorChanges`）同样走 `spec_changes`。因此截断只损失 changelog 条目的完整性展示，不影响回归推荐、行为账本或发布稿锚定面（发布稿候选也取 `spec_changes`）。
+合并层的 changes 截断帽 150（`lib/extraction-merge.ts`，截断事实经 `mergeStats.changesTruncated` 计入完整性账本 mergeIntegrity，>0 即 partial）**只作用于 `changes` 展示表（工程 changelog 层）**。回归任务链路不受影响——证据链：`ensureRegressionTasks`（`lib/regression-tasks.ts`）的数据源是 `spec_changes`（spec-diff 从功能/场景派生，无 150 帽）与 `release_files`（行为文件清单），不读 `changes` 表。行为变化列表页（`loadBehaviorChanges`）同样走 `spec_changes`。因此截断只影响工程变更清单的完整性展示，不影响回归推荐或行为账本。
 
 ## 12. M9 影子对比口径成文（R4，2026-11-11）
 
@@ -196,7 +196,7 @@ superset 实测（run 63）：sourceCoverage partial（35/2149，diff 57/120 入
 
 **分层结论**：问答链路各层行为正确（检索词面不相交→AI 选功能兜底选中归档功能→综合模型如实判定「规格未记载规模上限数值」并给出拒答理由，reason 已透传前端）。缺口在**提取层**：行为（超限报错）被捕获，但**参数值/常量**（500_000_000、maxArchiveBytes）不进规格——提取 prompt 只要求行为事实，未要求提取配置常量与默认值。
 
-**改进方向**（提取层升级时纳入）：对源码中抛错/校验用的数值常量与默认参数值，作为边界条件事实提取进场景 outcome（「超过 500 MB 上限时报错」比「超过最大字节限制时报错」可回答的问题多得多）。案例归档：本节 + `lib/release-notes-enhance.ts` 拒答 reason 通道（用户可见的缺口说明）。
+**改进方向**（提取层升级时纳入）：对源码中抛错/校验用的数值常量与默认参数值，作为边界条件事实提取进场景 outcome（「超过 500 MB 上限时报错」比「超过最大字节限制时报错」可回答的问题多得多）。案例归档：本节 + `lib/spec-ask.ts` 拒答 reason 通道（用户可见的缺口说明）。
 
 ## 13. 全量分析三模式与行为清单编排（2026-11-20，Task 13/14 落地）
 

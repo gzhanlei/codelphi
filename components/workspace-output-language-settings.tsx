@@ -42,7 +42,7 @@ export function WorkspaceOutputLanguageSettings({ canEdit, current, locale = "zh
 
   return (
     <section className="overview-panel settings-panel">
-      <div className="overview-panel-heading"><span>02</span><h2>{pick(locale, WORKSPACE_OUTPUT_LANGUAGE.heading)}</h2></div>
+      <div className="overview-panel-heading"><h2>{pick(locale, WORKSPACE_OUTPUT_LANGUAGE.heading)}</h2></div>
       <p className="overview-note">{pick(locale, WORKSPACE_OUTPUT_LANGUAGE.note)}</p>
       <div className="settings-form">
         <div role="radiogroup" aria-label={pick(locale, WORKSPACE_OUTPUT_LANGUAGE.heading)} style={{ margin: "0 0 12px" }}>

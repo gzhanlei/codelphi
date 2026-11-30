@@ -1,5 +1,7 @@
 # CoDelphi 产品规划
 
+> 2026-11-30 状态补充：发布稿及其公开 Changelog 已下线；文中相关段落仅作历史设计记录，不代表当前能力。
+
 > 2026-11-06 基于竞品调研（对话记录）与 [用户画像](user-personas.md) 制定。缺口编号 A–E 沿用画像文档的「缺口编号速查」。
 >
 > 约束继承自 `AGENTS.md` 与架构现状：腾讯云 MySQL 8、Chandler OAuth 红线、密钥仅环境变量、Webhook 依赖持久进程 `after()`（不能 serverless）、自动分析不得覆盖 manual 数据。

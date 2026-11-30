@@ -19,9 +19,12 @@ export default async function PayAdminPage() {
   await requirePlatformAdmin(user, organization);
   const db = getDb();
   const [orderRows] = await db.execute(
-    `SELECT order_no, platform_order_no, kind, channel, amount, status, refund_status, refund_amount,
-            created_at, paid_at, fulfilled_at
-     FROM payment_orders ORDER BY created_at DESC, order_no DESC LIMIT 20`,
+    `SELECT po.order_no, po.platform_order_no, po.kind, po.channel, po.amount, po.status, po.refund_status, po.refund_amount,
+            po.created_at, po.paid_at, po.fulfilled_at,
+            o.name AS organization_name, o.slug AS organization_slug
+     FROM payment_orders po
+     JOIN organizations o ON o.id = po.account_id
+     ORDER BY po.created_at DESC, po.order_no DESC LIMIT 20`,
   );
   const orders = orderRows as Array<{
     order_no: string;
@@ -35,6 +38,8 @@ export default async function PayAdminPage() {
     created_at: string | Date;
     paid_at: string | Date | null;
     fulfilled_at: string | Date | null;
+    organization_name: string;
+    organization_slug: string;
   }>;
 
   return (
@@ -42,7 +47,7 @@ export default async function PayAdminPage() {
       <div className="page-heading">
         <div><span className="eyebrow">PAY ADMIN</span><h1>{pick(locale, L.heading)}</h1><p>{pick(locale, L.subheading)}</p></div>
       </div>
-      <AdminBillingGrant />
+      <AdminBillingGrant locale={locale} />
       <AdminPayOrders
         locale={locale}
         orders={orders.map((order) => ({
