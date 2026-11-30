@@ -15,7 +15,7 @@ vi.mock("@/lib/ui-locale-server", () => ({ resolveUiLocale: async () => "zh-CN" 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn(async () => ({ sub: "user" })) }));
 vi.mock("@/lib/product-access", () => ({ requireProductAccess: vi.fn() }));
 vi.mock("@/lib/product-details", () => ({ getProductDetails: vi.fn() }));
-vi.mock("@/lib/public-demo", () => ({ resolvePublicDemoProduct: vi.fn(async () => null), readPublicDemoCache: (async (_key: string, loader: () => Promise<unknown>) => loader()) }));
+vi.mock("@/lib/public-demo", () => ({ resolvePublicDemoProduct: vi.fn(async () => null), readPublicDemoCache: (async (_key: string, loader: () => Promise<unknown>) => loader()), readProductDetailsCached: (_org: number, _slug: string, _view: string, loader: () => Promise<unknown>) => loader() }));
 vi.mock("@/components/app-shell", () => ({ AppShell: ({ children }: { children: ReactNode }) => createElement("main", null, children) }));
 vi.mock("@/components/demo-shell", () => ({ DemoShell: ({ children }: { children: ReactNode }) => createElement("main", null, children) }));
 vi.mock("@/components/analyze-button", () => ({ AnalyzeButton: () => null }));
