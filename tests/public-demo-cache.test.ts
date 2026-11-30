@@ -30,15 +30,38 @@ describe("public demo detail cache", () => {
     expect(loader).toHaveBeenCalledTimes(3);
   });
 
-  it("reloads after the TTL expires", async () => {
+  it("serves the stale value immediately on expiry and refreshes in the background (SWR)", async () => {
     let now = 1_000;
     const cached = createPublicDemoCache({ ttlMs: 10, now: () => now });
-    const loader = vi.fn(async () => loader.mock.calls.length);
+    let generation = 1;
+    const loader = vi.fn(async () => generation++);
 
     await expect(cached("product", loader)).resolves.toBe(1);
-    now += 11;
-    await expect(cached("product", loader)).resolves.toBe(2);
+    now += 11; // 过期：立即返回旧值，后台刷新
+    await expect(cached("product", loader)).resolves.toBe(1);
+    // 后台刷新是异步的：让出事件循环等它完成
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(loader).toHaveBeenCalledTimes(2);
+    // 刷新完成后再读：拿到新值
+    await expect(cached("product", loader)).resolves.toBe(2);
+  });
+
+  it("keeps serving the stale value when a background refresh fails", async () => {
+    let now = 1_000;
+    const cached = createPublicDemoCache({ ttlMs: 10, now: () => now });
+    let failNext = false;
+    const loader = vi.fn(async () => {
+      if (failNext) throw new Error("database unavailable");
+      return `value-${loader.mock.calls.length}`;
+    });
+
+    await expect(cached("product", loader)).resolves.toBe("value-1");
+    now += 11;
+    failNext = true;
+    await expect(cached("product", loader)).resolves.toBe("value-1"); // 过期返回旧值，后台刷新失败
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    failNext = false;
+    await expect(cached("product", loader)).resolves.toBe("value-2"); // 刷新失败不清缓存，下次过期再试
   });
 
   it("does not cache a failed read", async () => {
