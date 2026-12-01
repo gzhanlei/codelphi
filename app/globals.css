@@ -586,6 +586,9 @@ dialog.publish-dialog h3 { margin: 0 0 8px; font-size: 16px; }
 .overview-panel > .use-cases-summary { color: var(--ink); }
 .overview-panel > .use-cases-notice { padding: 8px 12px; border-left: 3px solid var(--amber); background: #fdf8ef; border-radius: 0 6px 6px 0; }
 .use-cases-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }.use-cases-nav a { padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--green); font-size: 12px; text-decoration: none; }.use-cases-nav a:hover { border-color: var(--green); }
+/* 能力域目录章节标题：它是下面分组卡片的标题，不是内容卡——同款白卡读不出层级，画成裸排标题 */
+.use-cases-domains-intro { background: none; border: 0; padding: 4px 2px 0; }
+.use-cases-domains-intro > p { margin-bottom: 0; }
 .use-case-group > summary { list-style: none; cursor: pointer; }.use-case-group > summary::-webkit-details-marker { display: none; }
 .use-case-group-heading { display: flex; align-items: baseline; gap: 10px; }.use-case-group-heading h3 { margin: 0; font-size: 16px; }.use-case-group-heading span { color: var(--green); font-size: 12px; font-weight: 700; }
 .use-case-group[open] > .use-case-group-heading { margin-bottom: 16px; }
