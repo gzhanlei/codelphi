@@ -106,7 +106,23 @@ export interface TruncationRecoveryOptions extends Omit<ExtractPassOptions, "sou
   maxDepth?: number;
 }
 
+function canSplitPartition(partition: AnalysisPartition) {
+  if (partition.sources.length > 1) return true;
+  return (partition.sources[0]?.content ?? "").includes("\n");
+}
+
+function splitSingleSource(partition: AnalysisPartition): [AnalysisPartition, AnalysisPartition] {
+  const source = partition.sources[0];
+  const lines = source.content.split("\n");
+  const midpoint = Math.ceil(lines.length / 2);
+  return [
+    { ...partition, sources: [{ ...source, content: lines.slice(0, midpoint).join("\n") }] },
+    { ...partition, sources: [{ ...source, content: lines.slice(midpoint).join("\n") }] },
+  ];
+}
+
 function splitPartition(partition: AnalysisPartition): [AnalysisPartition, AnalysisPartition] {
+  if (partition.sources.length === 1) return splitSingleSource(partition);
   const totalBytes = partition.sources.reduce((total, source) => total + source.content.length, 0);
   const targetBytes = totalBytes / 2;
   let leftBytes = 0;
@@ -157,7 +173,7 @@ export async function extractPassWithTruncationRecovery(options: TruncationRecov
       const extracted = await extract(partition, context, label);
       return { chunks: [{ result: extracted.result }], passes: [extracted.pass] };
     } catch (error) {
-      if (!AiOutputTruncatedError.isInstance(error) || partition.sources.length < 2 || depth >= (options.maxDepth ?? 4)) throw error;
+      if (!AiOutputTruncatedError.isInstance(error) || !canSplitPartition(partition) || depth >= (options.maxDepth ?? 4)) throw error;
       const [left, right] = splitPartition(partition);
       console.warn("[analysis] extraction truncated; splitting pass", {
         label,
