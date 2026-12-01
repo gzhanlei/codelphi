@@ -69,8 +69,9 @@ export function createPublicDemoCache({ ttlMs = 86_400_000, failureRetryMs = 60_
 const productDetailsCache = createPublicDemoCache();
 
 /** 产品页数据的读取入口（带失效）。数据未变更时缓存持续有效，不做无谓重算。 */
-export function readProductDetailsCached<T>(organizationId: number, slug: string, view: string, loader: () => Promise<T>): Promise<T> {
-  return productDetailsCache.read(`${organizationId}:${slug}:${view}`, loader);
+export function readProductDetailsCached<T>(organizationId: number, slug: string, view: string, loader: () => Promise<T>, featureId?: number): Promise<T> {
+  // spec 视图的载荷随选中功能变化，缓存键要带上 featureId（其余视图忽略）。
+  return productDetailsCache.read(`${organizationId}:${slug}:${view}${featureId !== undefined ? `:f${featureId}` : ""}`, loader);
 }
 
 /** 账本数据变更后调用：清掉该产品的全部页面数据缓存（下一次请求重算一次，之后重新稳定）。 */
@@ -120,15 +121,23 @@ export interface DemoReadProduct {
   outputLanguage?: string;
 }
 
-/** 登录页公开演示入口：优先取数据库标记的 demo 产品，env 白名单兜底；都没有则返回 null（页面不渲染入口）。 */
-export async function loadPublicDemoProduct(): Promise<{ slug: string; name: string; organizationSlug: string } | null> {
+export interface PublicDemoEntry {
+  slug: string;
+  name: string;
+  /** 所属工作区 slug，用于拼 canonical 页面地址 /products/{orgSlug}/{slug}；为空时走旧的一段地址。 */
+  organizationSlug: string;
+}
+
+/** 登录页公开演示入口：优先取数据库标记的全部 demo 产品（按创建顺序），env 白名单兜底；都没有则返回空数组（页面不渲染入口）。
+ *  与匿名门禁 isPublicDemo 同源，保证列出的每个产品匿名访客都打得开。 */
+export async function loadPublicDemoProducts(): Promise<PublicDemoEntry[]> {
   const [rows] = await getDb().execute(
-    "SELECT p.slug, p.name, o.slug AS organization_slug FROM products p JOIN organizations o ON o.id = p.organization_id WHERE p.is_public_demo = 1 ORDER BY p.id LIMIT 1",
+    "SELECT p.slug, p.name, o.slug AS organization_slug FROM products p JOIN organizations o ON o.id = p.organization_id WHERE p.is_public_demo = 1 ORDER BY p.id",
   );
-  const row = (rows as Array<{ slug: string; name: string; organization_slug: string }>)[0];
-  if (row) return { slug: row.slug, name: row.name, organizationSlug: row.organization_slug };
-  const [first] = [...publicDemoSlugs()];
-  return first ? { slug: first, name: first, organizationSlug: "" } : null;
+  const flagged = rows as Array<{ slug: string; name: string; organization_slug: string }>;
+  if (flagged.length > 0) return flagged.map((row) => ({ slug: row.slug, name: row.name, organizationSlug: row.organization_slug }));
+  // 兜底条目查不到产品名与工作区段：产品名用 slug，链接走旧的一段地址（legacy 重定向层会补 org 段）。
+  return [...publicDemoSlugs()].map((slug) => ({ slug, name: slug, organizationSlug: "" }));
 }
 
 interface DemoProductRow {

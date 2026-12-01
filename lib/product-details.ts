@@ -8,12 +8,13 @@ import { loadProductPresentation, normalizeFeatureName, type ProductPresentation
 import { RELEASE_PAGE_SIZE, type ReleasePagePayload } from "./release-client";
 import { loadRegressionTasks } from "./regression-tasks";
 import { annotateSuspectedRenames } from "./spec-rename";
-import { diffSpecWithFolded, type DiffSpecOptions, type FoldedSpecChange, type SpecFeature, type SpecScenario } from "./spec-diff";
+import { diffSpecWithFolded, specFeatureKey, type DiffSpecOptions, type FoldedSpecChange, type SpecFeature, type SpecScenario } from "./spec-diff";
 import { loadBaseVersionMap, loadVersionFeatureMap } from "./spec-versions";
 import type { VersionIdentities } from "./spec-identity";
 import { loadVersionIdentityMaps } from "./spec-identity-store";
 import { loadCoverageReceipt, type CoverageReceiptRow } from "./analysis-coverage";
 import { loadCompletenessLedgerBySpecVersion } from "./completeness-ledger";
+import { selectFeature } from "./feature-tree";
 import type { BehaviorChangeRow, ChangeRow, FeatureRow, FoldedBehaviorChangeRow, ReleaseRow, ReleaseStats, ScenarioRow } from "./types";
 import { clientProvenanceOf } from "./version-provenance";
 
@@ -76,6 +77,7 @@ async function queryByIds<T>(ids: number[], query: string) {
 const SCENARIO_SELECT = "SELECT id, feature_id AS featureId, reference, context, action, outcome, category, step_order AS step, source, evidence, stale_since AS staleSince, stale_change_id AS staleChangeId, verified_at AS verifiedAt, verified_by AS verifiedBy, last_edited_by AS lastEditedBy, last_edited_at AS lastEditedAt FROM scenarios";
 
 async function loadScenarios(features: FeatureRow[]) {
+  if (features.length === 0) return [] as ScenarioRow[];
   return queryByIds<ScenarioRow>(features.map((feature) => feature.id), `${SCENARIO_SELECT} WHERE active = 1 AND feature_id IN ({{placeholders}}) ORDER BY reference`);
 }
 
@@ -326,7 +328,7 @@ const timed = async <T>(label: string, fn: () => Promise<T>): Promise<T> => {
   return value;
 };
 
-export async function getProductDetails(slug: string, organizationId?: number, options: { view?: ProductDetailsView } = {}) {
+export async function getProductDetails(slug: string, organizationId?: number, options: { view?: ProductDetailsView; featureId?: number } = {}) {
   const view = options.view;
   const db = getDb();
   const [products] = await db.execute(
@@ -367,6 +369,13 @@ export async function getProductDetails(slug: string, organizationId?: number, o
     : detailReleaseIds;
   // overview 只保留 journeys 引用的完整场景；map 的连线和计数仍需要全量场景。
   const lightScenarios = view === "overview";
+  // 懒加载（spec 视图）：工作台一次只渲染选中功能的场景（+直接子功能的实现分布），
+  // 功能树切换是 next/link 软导航重新渲染，因此服务端只需随选中功能下发明细；
+  // focusScenarios（stale+未核实子集）随页下发，供页头 drift 横幅定位「去核实」目标。
+  const specSelectedFeature = view === "spec" ? selectFeature(features, options.featureId) : undefined;
+  const specDetailFeatures = specSelectedFeature
+    ? [specSelectedFeature, ...features.filter((feature) => feature.parentId === specSelectedFeature.id)]
+    : [];
   let scenarioCountByFeature: Record<number, number> = {};
   let scenarioTotal = 0;
   let scenarioManual = 0;
@@ -433,8 +442,8 @@ export async function getProductDetails(slug: string, organizationId?: number, o
         params,
       );
       return refRows as ScenarioRow[];
-    })() : timed("loadScenarios 全量", () => loadScenarios(features)),
-    lightScenarios ? loadFocusScenarios(features, manualFeatureIds) : Promise.resolve(undefined),
+    })() : view === "spec" ? timed("loadScenarios 选中功能", () => loadScenarios(specDetailFeatures)) : timed("loadScenarios 全量", () => loadScenarios(features)),
+    lightScenarios || view === "spec" ? loadFocusScenarios(features, manualFeatureIds) : Promise.resolve(undefined),
     view === "spec" ? Promise.resolve([]) : timed("loadChanges", () => loadChanges(loadReleaseOnlyData ? detailReleases : releases)),
     loadReleaseOnlyData ? timed("loadReviewedChanges", () => loadReviewedChanges(detailReleases)) : Promise.resolve([]),
     timed("loadBehaviorChanges", () => loadBehaviorChanges(behaviorReleaseIds)),
@@ -485,8 +494,11 @@ export async function getProductDetails(slug: string, organizationId?: number, o
   }));
   if (PAGE_TIMING) console.error(`[page-timing] finalSpecFeatures: ${Date.now() - fsStarted}ms（${features.length} 功能 / ${scenarios.length} 场景行）`);
   const loadFlows = view === undefined || view === "spec";
-  const featureFlows = latestSpecVersionId === null || !loadFlows ? new Map() : await loadFeatureFlowGraphs(defaultExecute, latestSpecVersionId, finalSpecFeatures);
-  const featureFlowErrors = latestSpecVersionId === null || !loadFlows ? new Map() : await loadFeatureFlowErrors(defaultExecute, latestSpecVersionId, finalSpecFeatures);
+  // spec 视图只为选中功能（+直接子功能）构建流程图；视图按 specFeatureKey 取用，其余功能的图不外发。
+  const specFlowKeys = new Set(specDetailFeatures.map((feature) => specFeatureKey(feature.name)));
+  const flowFeatures = view === "spec" ? finalSpecFeatures.filter((feature) => specFlowKeys.has(specFeatureKey(feature.name))) : finalSpecFeatures;
+  const featureFlows = latestSpecVersionId === null || !loadFlows ? new Map() : await loadFeatureFlowGraphs(defaultExecute, latestSpecVersionId, flowFeatures);
+  const featureFlowErrors = latestSpecVersionId === null || !loadFlows ? new Map() : await loadFeatureFlowErrors(defaultExecute, latestSpecVersionId, flowFeatures);
 
   const repository = (repositories as Array<{ provider?: string; owner: string; name: string; defaultBranch: string }>)[0];
   const afterSha = (runs as Array<{ status: string; errorMessage?: string; afterSha?: string | null }>)[0]?.afterSha;

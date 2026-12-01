@@ -117,7 +117,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
     const productBase = productBasePath(demo.organizationSlug, demo.slug);
     const demoView = view === "settings" ? "overview" : view;
     const detailsView = detailsViewFor(demoView);
-    const demoDetails = await readProductDetailsCached(demo.organizationId, demo.slug, detailsView, () => getProductDetails(slug, demo.organizationId, { view: detailsView }));
+    const demoDetails = await readProductDetailsCached(demo.organizationId, demo.slug, detailsView, () => getProductDetails(slug, demo.organizationId, { view: detailsView, featureId: detailsView === "spec" ? featureId : undefined }), detailsView === "spec" ? featureId : undefined);
     if (!demoDetails) notFound();
     const demoOverview = buildProductOverview({ ...demoDetails, productBase }, locale);
     return (
@@ -133,7 +133,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   // 页面数据缓存（与匿名演示同一实例，键含组织 id）：概览的数据加载是秒级，视图切换不应每次全量重算。
   // 权限（canEdit 等）在缓存外单独计算，不受影响。
   const details = await readProductDetailsCached(access.product.organizationId, slug, detailsView, () =>
-    getProductDetails(slug, access.product.organizationId, { view: detailsView }),
+    getProductDetails(slug, access.product.organizationId, { view: detailsView, featureId: detailsView === "spec" ? featureId : undefined }), detailsView === "spec" ? featureId : undefined,
   );
   if (!details) notFound();
   const overviewBuildStart = Date.now();

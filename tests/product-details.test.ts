@@ -362,6 +362,33 @@ describe("product detail view profiles", () => {
     expect(queries.some((sql) => sql.includes("FROM release_reviewed_items"))).toBe(false);
   });
 
+  it("spec view ships scenarios only for the selected feature and its direct children", async () => {
+    execute.mockImplementation(async (sql: string = "") => {
+      if (sql.includes("FROM products")) return [[product]];
+      if (sql.includes("FROM repositories")) return [[{ provider: "github", owner: "gzhanlei", name: "codelphi", defaultBranch: "main" }]];
+      if (sql.includes("FROM analysis_runs")) return [[{ status: "succeeded", errorMessage: null }]];
+      if (sql.includes("FROM features")) return [[
+        { id: 5, name: "Login", summary: "OAuth", parentId: null, source: "generated" },
+        { id: 6, name: "Login Child", summary: "child", parentId: 5, source: "generated" },
+        { id: 7, name: "Other", summary: "other", parentId: null, source: "generated" },
+      ]];
+      if (sql.includes("FROM releases")) return [[{ id: 6, title: "v1", summary: "Release", sha: "abc", url: "", committedAt: new Date("2026-11-01T00:00:00Z"), specVersionId: 3 }]];
+      if (sql.includes("FROM scenarios")) return [[{ id: 7, featureId: 6, reference: "HP-1", context: "c", action: "a", outcome: "o", category: "happy", source: "generated", evidence: [] }]];
+      if (sql.includes("COUNT(*) AS n")) return [[]];
+      if (sql.includes("stale_since IS NOT NULL OR verified_at IS NULL")) return [[]];
+      if (sql.includes("SELECT evidence FROM scenarios")) return [[]];
+      return [[]];
+    });
+
+    const details = await getProductDetails("radar", 7, { view: "spec", featureId: 5 });
+    const scenarioQuery = execute.mock.calls.find(([sql]) => String(sql).includes("FROM scenarios WHERE active = 1 AND feature_id IN"));
+    expect(scenarioQuery?.[1]).toEqual([5, 6]);
+    expect(details?.scenarios).toHaveLength(1);
+    expect(details?.scenarios[0].featureId).toBe(6);
+    // focusScenarios（stale/未核实子集）随页下发，drift 横幅的目标定位不依赖全量场景
+    expect(execute.mock.calls.some(([sql, params]) => String(sql).includes("stale_since IS NOT NULL OR verified_at IS NULL") && (params as number[]).includes(5) && (params as number[]).includes(7))).toBe(true);
+  });
+
   it("overview restricts every regression task query to the latest release", async () => {
     await getProductDetails("radar", 7, { view: "overview" });
     const regressionQueries = execute.mock.calls.filter(([sql]) => String(sql).includes("COALESCE(ss.reference") || String(sql).includes("FROM regression_task_sources s") || String(sql).includes("FROM regression_task_reasons r"));
