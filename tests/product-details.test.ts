@@ -60,7 +60,7 @@ describe("product details", () => {
 
   it("loads feature, release and parsed behavior evidence without an organization filter", async () => {
     execute.mockImplementation(async (sql: string = "") => {
-      if (sql.includes("GROUP BY c.release_id")) return [[{ releaseId: 6, n: 1, hasHighlight: 0 }]];
+      if (sql.includes("GROUP BY r.id")) return [[{ releaseId: 6, n: 1, hasHighlight: 0 }]];
       if (sql.includes("COUNT(*) AS n FROM changes")) return [[{ releaseId: 6, n: 1 }]];
       if (sql.includes("COUNT(*) AS n FROM release_reviewed_items")) return [[{ releaseId: 6, n: 1 }]];
       if (sql.includes("SUM(status = 'pending')")) return [[]];
@@ -115,7 +115,7 @@ describe("product details", () => {
     const baseFeatures = [{ id: 15, versionId: 2, name: "登录", summary: "登录并保持会话", parentKey: null, source: "generated" }];
     const baseScenarios = [{ versionId: 2, featureId: 15, reference: "HP-1", context: "提交的任务不属于该产品", action: "查询任务详情", outcome: "返回 404", category: "error", source: "generated", evidence: [] }];
     execute.mockImplementation(async (sql: string = "") => {
-      if (sql.includes("GROUP BY c.release_id")) return [[]];
+      if (sql.includes("GROUP BY r.id")) return [[]];
       if (sql.includes("COUNT(*) AS n FROM changes")) return [[]];
       if (sql.includes("COUNT(*) AS n FROM release_reviewed_items")) return [[]];
       if (sql.includes("SUM(status = 'pending')")) return [[]];
@@ -148,7 +148,7 @@ describe("product details", () => {
   it("decorates evidence with blob URLs when the analyzed revision is known", async () => {
     const sha = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0";
     execute.mockImplementation(async (sql: string = "") => {
-      if (sql.includes("GROUP BY c.release_id")) return [[{ releaseId: 6, n: 1, hasHighlight: 0 }]];
+      if (sql.includes("GROUP BY r.id")) return [[{ releaseId: 6, n: 1, hasHighlight: 0 }]];
       if (sql.includes("COUNT(*) AS n FROM changes")) return [[{ releaseId: 6, n: 1 }]];
       if (sql.includes("COUNT(*) AS n FROM release_reviewed_items")) return [[]];
       if (sql.includes("SUM(status = 'pending')")) return [[]];
@@ -184,7 +184,7 @@ describe("product details", () => {
 
   it("projects before/after subjects to the rendered fields and drops nested scenarios", async () => {
     execute.mockImplementation(async (sql: string = "") => {
-      if (sql.includes("GROUP BY c.release_id")) return [[{ releaseId: 6, n: 2, hasHighlight: 0 }]];
+      if (sql.includes("GROUP BY r.id")) return [[{ releaseId: 6, n: 2, hasHighlight: 0 }]];
       if (sql.includes("COUNT(*) AS n FROM changes")) return [[]];
       if (sql.includes("COUNT(*) AS n FROM release_reviewed_items")) return [[]];
       if (sql.includes("SUM(status = 'pending')")) return [[]];
@@ -376,7 +376,7 @@ describe("product detail view profiles", () => {
   it("release pages ship stats only; detail loads rows for the requested release", async () => {
     const specChange = { id: 8, releaseId: 6, kind: "modified", entityType: "scenario", featureName: "Login", scenarioReference: "HP-1", summary: "Changed", highlight_type: null, beforeJson: "{\"reference\":\"HP-1\",\"context\":\"c\",\"action\":\"a\",\"outcome\":\"o\"}", afterJson: "{\"reference\":\"HP-1\",\"context\":\"c2\",\"action\":\"a2\",\"outcome\":\"o2\"}" };
     execute.mockImplementation(async (sql: string = "", params: unknown[] = []) => {
-      if (sql.includes("GROUP BY c.release_id")) return [[{ releaseId: 6, n: 1, hasHighlight: 0 }]];
+      if (sql.includes("GROUP BY r.id")) return [[{ releaseId: 6, n: 1, hasHighlight: 0 }]];
       if (sql.includes("COUNT(*) AS n FROM changes")) return [[]];
       if (sql.includes("COUNT(*) AS n FROM release_reviewed_items")) return [[]];
       if (sql.includes("SUM(status = 'pending')")) return [[{ releaseId: 6, total: 1, pending: 1, failed: 0 }]];

@@ -146,9 +146,9 @@ async function loadReleaseStats(releaseIds: number[], foldedCounts: Map<number, 
   const placeholders = releaseIds.map(() => "?").join(",");
   const [behaviorRows, notesRows, reviewedRows, regressionRows] = await Promise.all([
     execute(
-      `SELECT c.release_id AS releaseId, COUNT(*) AS n, MAX(c.highlight_type IS NOT NULL AND c.highlight_type <> '') AS hasHighlight
+      `SELECT r.id AS releaseId, COUNT(*) AS n, MAX(c.highlight_type IS NOT NULL AND c.highlight_type <> '') AS hasHighlight
        FROM spec_changes c JOIN releases r ON r.spec_version_id = c.spec_version_id
-       WHERE r.id IN (${placeholders}) AND c.wording_only = 0 GROUP BY c.release_id`,
+       WHERE r.id IN (${placeholders}) AND c.wording_only = 0 GROUP BY r.id`,
       releaseIds,
     ),
     execute(`SELECT release_id AS releaseId, COUNT(*) AS n FROM changes WHERE release_id IN (${placeholders}) GROUP BY release_id`, releaseIds),
