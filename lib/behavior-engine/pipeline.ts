@@ -4,6 +4,7 @@ import { llmGroupingStrategy, applyGovernanceRules } from "./canonicalize.js";
 import { reconcile } from "./reconcile.js";
 import { buildReadingData, draftDigest, renderReadingHtml } from "./reading.js";
 import { readMergedFeatures } from "./workspace.js";
+import type { QualityFlag } from "./quality.js";
 import type { StructuredCompletionClient } from "../llm-client.js";
 import type { SpecFeature } from "../spec-diff.js";
 import type { CanonicalFeature, FeatureCandidate, GovernanceDecision, GroupingProposal } from "./types.js";
@@ -34,9 +35,12 @@ export function candidatesFromFeatures(features: SpecFeature[], origin: string):
   }));
 }
 
-/** 阶段 3 govern：一次 LLM 归组 + 人审单 + 规范层草案（canonical-draft.json，核准后改名为 canonical.json）。 */
-export async function governBehaviorWorkspace(options: { workdir: string; client: StructuredCompletionClient; excludes?: string[] }): Promise<{ groups: number; high: number; medium: number; low: number; paused: boolean; proposalPath: string }> {
+/** 阶段 3 govern：一次 LLM 归组 + 人审单 + 规范层草案（canonical-draft.json，核准后改名为 canonical.json）。
+ *  人审单最前面先列 complete 留下的质量标记（quality.json）：那是确定性检查的结果，要在归组之前处理。 */
+export async function governBehaviorWorkspace(options: { workdir: string; client: StructuredCompletionClient; excludes?: string[] }): Promise<{ groups: number; high: number; medium: number; low: number; paused: boolean; flagged: number; proposalPath: string }> {
   const features = await readMergedFeatures(options.workdir);
+  const quality = await readFile(join(options.workdir, "quality.json"), "utf8").then((text) => JSON.parse(text) as { flags?: QualityFlag[] }).catch(() => ({ flags: [] as QualityFlag[] }));
+  const flags = quality.flags ?? [];
   const candidates = candidatesFromFeatures(features, "current").filter((c) => !options.excludes?.some((pattern) => new RegExp(pattern, "i").test(c.name)));
   const rejected = candidatesFromFeatures(features, "current").filter((c) => options.excludes?.some((pattern) => new RegExp(pattern, "i").test(c.name)));
   const decisions: GovernanceDecision[] = rejected.map((c) => ({
@@ -76,6 +80,14 @@ export async function governBehaviorWorkspace(options: { workdir: string; client
     "",
     "人审裁决方式：对每组给出「按建议合并 / 拆分 / 改派」；复合候选必须按场景拆分（govern-1 审查确立的原则）。裁决后把 canonical-draft.json 修订为 canonical.json。",
     "",
+    ...(flags.length > 0 ? [
+      `## 质量标记（${flags.length}，先处理这些再看归组）`,
+      "",
+      "提取之后的确定性检查结果，不是归组建议。处理方式记进 decisions：内容对但借错了名字 → rename（写上新名字）；不该进账本 → scope-reject；看过确认没问题 → confirm-candidate。没处理的 publish 不上传。",
+      "",
+      ...flags.map((flag) => `- ${flag.candidateId} ${flag.name} — **${flag.flag === "name-mismatch" ? "名字与内容不符" : "证据只在文案/样式里"}**：${flag.detail}`),
+      "",
+    ] : []),
     groupLines("自动归组建议（high，可修订）", rules.autoGroups),
     groupLines("人工审查队列（medium，待裁决）", rules.paused ? proposals.filter((p) => p.confidence === "medium") : rules.reviewQueue),
     groupLines("保持独立（low）", proposals.filter((p) => p.confidence === "low")),
@@ -85,7 +97,7 @@ export async function governBehaviorWorkspace(options: { workdir: string; client
   await writeFile(proposalPath, proposal);
   await writeFile(join(options.workdir, "govern", "canonical-names.txt"), proposals.map((p) => p.suggestedName).join("\n"));
   await writeFile(join(options.workdir, "govern", "canonical-draft.json"), JSON.stringify({ reviewedBy: null, canonical: canonicalDraft, decisions }, null, 2));
-  return { groups: proposals.length, high: rules.autoGroups.length, medium: proposals.filter((p) => p.confidence === "medium").length, low: proposals.filter((p) => p.confidence === "low").length, paused: rules.paused, proposalPath };
+  return { groups: proposals.length, high: rules.autoGroups.length, medium: proposals.filter((p) => p.confidence === "medium").length, low: proposals.filter((p) => p.confidence === "low").length, paused: rules.paused, flagged: flags.length, proposalPath };
 }
 
 /** 人审定稿：把（修订过的）canonical-draft.json 确立为 canonical.json。要求每个范围内候选都被成员引用或显式拒绝。 */

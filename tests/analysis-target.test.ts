@@ -14,8 +14,7 @@ const IN_TARGET: string[] = [
   "src/views/Home.vue",
   "src/app.config.ts",
   "templates/index.html",
-  "styles/main.css",
-  "src/locales/en.json",
+  // styles/main.css 和 src/locales/en.json 曾在这里：2026-12-01 起它们是噪声（见下面「stylesheets and UI copy tables」那一组）。
   "api/routes.yaml",
   // Python / Django / Flask
   "src/flask/app.py",
@@ -380,6 +379,8 @@ const NOISE: Array<[string, AnalysisNoiseKind]> = [
   ["extern/x.h", "vendored"],
   ["externals/x.py", "vendored"],
   ["deps/x.c", "vendored"],
+  ["styles/main.css", "style"],
+  ["src/locales/en.json", "copy"],
 ];
 
 describe("what counts as an analysis target", () => {
@@ -398,6 +399,18 @@ describe("what counts as an analysis target", () => {
     expect(analysisNoiseKind("README.MD")).toBe("doc");
     expect(analysisNoiseKind("DockerFile")).toBe("deployment");
     expect(analysisNoiseKind("Third_Party/x.c")).toBe("vendored");
+  });
+
+  it("keeps stylesheets and UI copy tables out, and leaves ambiguous names alone", () => {
+    // 2026-12-01：一次客户端增量分析里，75 个候选有 12 个的全部证据在 lib/ui-strings/*.ts 或 app/globals.css 里。
+    for (const [path, kind] of [["app/globals.css", "style"], ["src/styles/theme.scss", "style"], ["lib/ui-strings/product.ts", "copy"], ["app/i18n/en.json", "copy"], ["web/locales/fr/messages.po", "copy"]] as const) {
+      expect(analysisNoiseKind(path), path).toBe(kind);
+      expect(isModelContextFile(path), path).toBe(false);
+    }
+    // 目录名有歧义的可能是产品自己的功能模块：翻译产品、站内信、动态路由段。
+    for (const path of ["internal/translations/handler.go", "app/messages/page.tsx", "lib/styles.ts", "app/[locale]/page.tsx", "components/i18n.ts"]) {
+      expect(analysisNoiseKind(path), path).toBeNull();
+    }
   });
 
   it("does not treat a code file as a document because of its name alone", () => {

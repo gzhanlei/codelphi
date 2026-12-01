@@ -10,6 +10,7 @@ interface ProductRow {
   id: number | string;
   slug: string;
   name: string;
+  description: string | null;
   analysisExecutor: string;
   sourceRoots: unknown;
   repositoryId: number | string | null;
@@ -41,7 +42,7 @@ export async function GET(request: NextRequest) {
   const db = getDb();
   const [organizationRows] = (await db.execute("SELECT name FROM organizations WHERE id = ? LIMIT 1", [auth.identity.organizationId])) as unknown as [Array<{ name: string }>, unknown];
   const [rows] = (await db.execute(
-    `SELECT p.id, p.slug, p.name, p.analysis_executor AS analysisExecutor, p.source_roots AS sourceRoots,
+    `SELECT p.id, p.slug, p.name, p.description, p.analysis_executor AS analysisExecutor, p.source_roots AS sourceRoots,
             r.id AS repositoryId, r.provider, r.host, r.owner, r.name AS repositoryName,
             (SELECT MAX(sv.id) FROM spec_versions sv WHERE sv.repository_id = r.id) AS currentVersionId
      FROM products p LEFT JOIN repositories r ON r.product_id = p.id
@@ -64,6 +65,8 @@ export async function GET(request: NextRequest) {
     products: rows.map((row) => ({
       slug: row.slug,
       name: row.name,
+      // 提案里的产品简介只能是这份的原样回传：服务端只在简介为空时才写提案里的那份，客户端不能拿着别家的简介来填。
+      description: row.description ?? "",
       analysisExecutor: row.analysisExecutor,
       // 客户端按它把分析限定在产品的源码根目录里；服务端分析用的就是这一份（lib/analysis.ts）。
       sourceRoots: sourceRootsOf(row.sourceRoots),

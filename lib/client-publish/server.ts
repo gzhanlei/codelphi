@@ -10,6 +10,8 @@ export interface ServerConfig {
 export interface ClientProduct {
   slug: string;
   name: string;
+  /** 服务端现有的产品简介；空串表示还没填。publish 只能把它原样带回去。 */
+  description?: string;
   analysisExecutor: string;
   /** 产品的源码根目录（产品的设置里配的，服务端分析用的同一份）；没配置就是整个仓库。 */
   sourceRoots?: ReadonlyArray<{ path: string; label?: string; role?: "web" | "api" | "worker" | "library" | "mobile" | "desktop" | "deployment" | "shared" }>;

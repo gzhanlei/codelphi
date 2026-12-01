@@ -14,6 +14,11 @@
  *
  * 只靠路径认不出来、要看内容或清单的规则（重复的文件、原样拷进来的上游项目、开发工具脚本、
  * 带生成标记的文件头）不在这里，在 lib/slice-planner 里。
+ *
+ * 样式表和界面文案表（2026-12-01 加）：账本要的是「运行时怎么表现」，这两类文件只描述长什么样、
+ * 文字怎么写。之前它们落在 app/、lib/ 下被当成目标，模型照样从中提取「功能」：2026-12-01 的一次
+ * 客户端增量分析里，75 个候选有 12 个的全部证据在 lib/ui-strings/*.ts 或 app/globals.css 里
+ * （「全局界面与响应式布局」「分块上传请求体组装」的内容其实是规格查询面板的标签文字）。
  */
 
 /** 不在分析目标里的原因。顺序就是给用户看时的顺序。 */
@@ -29,10 +34,12 @@ export type AnalysisNoiseKind =
   | "deployment"
   | "generated"
   | "types"
+  | "style"
+  | "copy"
   | "vendored";
 
 export const ANALYSIS_NOISE_KINDS: ReadonlyArray<AnalysisNoiseKind> = [
-  "schema", "test", "doc", "example", "bench", "ci", "config", "build", "deployment", "generated", "types", "vendored",
+  "schema", "test", "doc", "example", "bench", "ci", "config", "build", "deployment", "generated", "types", "style", "copy", "vendored",
 ];
 
 const basename = (path: string): string => {
@@ -121,6 +128,12 @@ const BENCH_DIRECTORIES = /^(?:benchmarks?|bench(?:es)?|perf(?:ormance)?)$/;
 const DOC_DIRECTORIES = /^(?:docs?|documentation|changelogs?)$/;
 const CI_DIRECTORIES: ReadonlySet<string> = new Set(["ci", "cicd"]);
 
+/**
+ * 界面文案表所在的目录（i18n、l10n 是 internationalization、localization 的通行缩写）。里面是按语言码排的标签文字。
+ * 只认没有歧义的目录名：messages、strings、translations 都可能是产品自己的功能模块（翻译产品、站内信），不在这里。
+ */
+const COPY_DIRECTORIES: ReadonlySet<string> = new Set(["i18n", "l10n", "ui-strings", "locales"]);
+
 /** 哪一层都可以出现的第三方目录名。没有产品会把自己的模块叫 node_modules 或 third_party。 */
 const VENDORED_ANYWHERE: ReadonlySet<string> = new Set([
   "node_modules", "vendor", "third_party", "third-party", "thirdparty", "3rd_party", "3rd-party", "3rdparty", "_vendor", "bower_components",
@@ -150,6 +163,7 @@ function directoryNoiseKind(segments: string[]): AnalysisNoiseKind | null {
   if (lower.some((segment) => GENERATED_DIRECTORIES.has(segment))) return "generated";
   if (lower.some((segment) => SCHEMA_DIRECTORIES.has(segment))) return "schema";
   if (segments.some((segment) => isTestSegment(segment))) return "test";
+  if (lower.some((segment) => COPY_DIRECTORIES.has(segment))) return "copy";
   if (lower.some((segment) => EXAMPLE_DIRECTORIES.test(segment))) return "example";
   if (lower.some((segment) => BENCH_DIRECTORIES.test(segment))) return "bench";
   // 隐藏目录（.github、.circleci、.idea、.storybook）：没有产品代码放在点开头的目录里。
@@ -249,6 +263,12 @@ const GENERATED_FILE =
 /** TypeScript 的类型声明：有的生成、有的手写，但都只描述形状，不描述运行时怎么表现。 */
 const TYPES_FILE = /\.d\.[cm]?ts$/i;
 
+/**
+ * 样式表：只描述长什么样。以样式本身就是产品的仓库（CSS 框架）会被这条规则整个排掉，
+ * 这类产品目前没有开关，真遇到时再加。
+ */
+const STYLE_FILE = /\.(?:css|scss|sass|less|styl|stylus|pcss|postcss)$/i;
+
 function isTestFileName(name: string): boolean {
   if (NOT_A_TEST_NAME.has(plain(stem(name)))) return false;
   const lower = name.toLowerCase();
@@ -266,6 +286,7 @@ function fileNoiseKind(name: string): AnalysisNoiseKind | null {
   if (DEPLOYMENT_FILE.some((pattern) => pattern.test(name))) return "deployment";
   if (GENERATED_FILE.test(name)) return "generated";
   if (TYPES_FILE.test(name)) return "types";
+  if (STYLE_FILE.test(name)) return "style";
   if (/\.(?:sql|ddl)$/i.test(name)) return "schema";
   if (isTestFileName(name)) return "test";
   // 只认「没有后缀的惯例名」和文档后缀：security.ts、support.ts、authors.ts 是产品代码，不是文档。

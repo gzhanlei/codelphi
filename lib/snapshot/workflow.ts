@@ -1,4 +1,4 @@
-import type { AnalysisResult, analyzeWithAI } from "../ai";
+import type { AnalysisResult, SpecAnchorFeature, analyzeWithAI } from "../ai";
 import { computeCoverageReceipt, enumerateImplementationSurface } from "../analysis-coverage";
 import { buildExtractionWorkOrder, type ExtractionWorkOrder } from "../extraction-contract";
 import { extractPassWithRetry } from "../extraction-pass";
@@ -90,6 +90,8 @@ export async function prepareSnapshotAnalysis(options: PrepareSnapshotAnalysisOp
 export async function executeSnapshotWorkOrder(workOrder: ExtractionWorkOrder, options: {
   client: StructuredCompletionClient;
   previousFeatureNames: string[];
+  /** 带场景全文的上一版规格锚：有它时提示词用它代替纯名字清单（lib/ai.ts 的 specAnchoringSection）。 */
+  previousSpec?: SpecAnchorFeature[];
   analyze?: typeof analyzeWithAI;
   onRetry?: (error: Error) => void;
 }): Promise<SnapshotExecution> {
@@ -99,6 +101,7 @@ export async function executeSnapshotWorkOrder(workOrder: ExtractionWorkOrder, o
     context: {
       ...workOrder.context,
       previousFeatureNames: options.previousFeatureNames,
+      ...(options.previousSpec && options.previousSpec.length > 0 ? { previousSpec: options.previousSpec } : {}),
       client: options.client,
     },
     allowSet: new Set(workOrder.allowPaths),
