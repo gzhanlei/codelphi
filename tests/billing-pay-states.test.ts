@@ -71,7 +71,8 @@ afterEach(() => {
 
 describe("computeNextPeriod", () => {
   it("extends from the current period end for active accounts", () => {
-    const period = computeNextPeriod({ plan_status: "active", current_period_end: "2026-12-01T00:00:00Z" }, 3);
+    // now 必须钉死：用真实时钟时 current_period_end 一旦被现实时间越过，就会走 resumedFromNow 分支
+    const period = computeNextPeriod({ plan_status: "active", current_period_end: "2026-12-01T00:00:00Z" }, 3, Date.parse("2026-11-30T00:00:00Z"));
     expect(period.periodStart.toISOString()).toBe("2026-12-01T00:00:00.000Z");
     expect(period.periodEnd.toISOString()).toBe("2027-03-01T00:00:00.000Z");
     expect(period.resumedFromNow).toBe(false);
