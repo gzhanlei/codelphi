@@ -797,6 +797,32 @@ describe("analysis orchestration", () => {
     expect(connection.commit).toHaveBeenCalledOnce();
   });
 
+  it("recovers a truncated multi-partition pass and preserves later partitions", async () => {
+    runRows = [run];
+    partitionedSourcesMock.mockResolvedValue({
+      partitions: [
+        { slice: { files: [{ path: "lib/auth.ts" }, { path: "lib/export.ts" }] }, sources: [{ path: "lib/auth.ts", content: "1: auth" }, { path: "lib/export.ts", content: "1: export" }] },
+        { slice: { files: [{ path: "lib/search.ts" }] }, sources: [{ path: "lib/search.ts", content: "1: search" }] },
+      ],
+      index: { readLines, listDir, listRoot, statPath },
+    });
+    vi.mocked(analyzeWithAI)
+      .mockRejectedValueOnce(new AiOutputTruncatedError())
+      .mockResolvedValueOnce({ product: { description: "d", evidence: [{ path: "lib/auth.ts", startLine: 1 }] }, release: { title: "v1", summary: "s" }, changes: [], features: [{ name: "统一登录", summary: "s1", scenarios: [{ reference: "HP-1", context: "c", action: "a", outcome: "o", category: "happy", evidence: [{ path: "lib/auth.ts", startLine: 1 }] }] }] } as never)
+      .mockResolvedValueOnce({ product: { description: "d2", evidence: [{ path: "lib/export.ts", startLine: 1 }] }, release: { title: "v2", summary: "s2" }, changes: [], features: [{ name: "规格导出", summary: "s2", scenarios: [{ reference: "HP-1", context: "c", action: "a", outcome: "o2", category: "happy", evidence: [{ path: "lib/export.ts", startLine: 1 }] }] }] } as never)
+      .mockResolvedValueOnce({ product: { description: "d3", evidence: [{ path: "lib/search.ts", startLine: 1 }] }, release: { title: "v3", summary: "s3" }, changes: [], features: [{ name: "搜索", summary: "s3", scenarios: [{ reference: "HP-1", context: "c", action: "a", outcome: "o3", category: "happy", evidence: [{ path: "lib/search.ts", startLine: 1 }] }] }] } as never);
+
+    await runAnalysis(8);
+
+    expect(vi.mocked(analyzeWithAI)).toHaveBeenCalledTimes(4);
+    expect(vi.mocked(analyzeWithAI).mock.calls[1][2]?.partition).toEqual({ index: 1, total: 2 });
+    expect(vi.mocked(analyzeWithAI).mock.calls[2][2]?.partition).toEqual({ index: 2, total: 2 });
+    expect(vi.mocked(analyzeWithAI).mock.calls[3][2]?.partition).toEqual({ index: 2, total: 2 });
+    const saved = vi.mocked(insertSpecVersion).mock.calls[0][2] as AnalysisResult;
+    expect(saved.features.map((feature) => feature.name).sort()).toEqual(["统一登录", "规格导出", "搜索"].sort());
+    expect(connection.commit).toHaveBeenCalledOnce();
+  });
+
   it("extracts per partition and merges chunk results on the true-full path", async () => {
     // 分区 >1：每趟独立提取（分区上下文 i/N + 跨趟累计命名连续性），合并层出完整规格
     runRows = [run];

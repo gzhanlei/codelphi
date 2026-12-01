@@ -32,7 +32,7 @@ import { enumerateBehavioralChunks } from "./behavioral-enumeration";
 import { detectOutcomeConflicts } from "./spec-consistency";
 import { syncFeatureFlowsForVersion } from "./feature-flow-service";
 import { deriveBehavioralEnumeration, deriveEvidenceIntegrity, deriveExtractionCompletion, deriveMergeIntegrity, deriveSourceCoverage, deriveVerification, deriveOverallState, saveCompletenessLedger } from "./completeness-ledger";
-import { evidenceAllowSet, extractPassWithRetry, extractPassWithTruncationRecovery } from "./extraction-pass";
+import { extractPassWithTruncationRecovery } from "./extraction-pass";
 import type { EvidenceSanitizeSummary } from "./completeness-ledger";
 export { sanitizeEvidence } from "./extraction-pass";
 import type { SpecFeature } from "./spec-diff";
@@ -688,8 +688,8 @@ async function runAnalysisBody(run: RunContext) {
     chunks.push(...recovered.chunks);
   } else {
     for (const [index, partition] of partitions.entries()) {
-      const extracted = await extractPassWithRetry({
-        sources: partition.sources,
+      const recovered = await extractPassWithTruncationRecovery({
+        partition,
         change: window.change,
         context: {
           previousFeatureNames: [...knownFeatureNames],
@@ -699,12 +699,13 @@ async function runAnalysisBody(run: RunContext) {
           outputLanguage: run.outputLanguage,
           billing: { runId: run.id, accountId: run.accountId ?? null, chargeComponent: "main" },
         },
-        allowSet: evidenceAllowSet(partition, window.change),
         label: `pass${index + 1}/${run.id}`,
       });
-      for (const feature of extracted.result.features) knownFeatureNames.add(feature.name);
-      chunks.push({ result: extracted.result });
-      passInfos.push(extracted.pass);
+      for (const chunk of recovered.chunks) {
+        for (const feature of chunk.result.features) knownFeatureNames.add(feature.name);
+      }
+      chunks.push(...recovered.chunks);
+      passInfos.push(...recovered.passes);
     }
     result = mergeChunkResults(chunks, (stats) => { mergeStats = stats; });
     // W2 收敛式全量（2026-11-19 立项「根治首分析不可靠」）：首分析/全量的单趟召回实测
@@ -717,8 +718,8 @@ async function runAnalysisBody(run: RunContext) {
       let lastCount = countMergedScenarios(result);
       for (let round = 2; round <= maxRounds; round += 1) {
         for (const [index, partition] of partitions.entries()) {
-          const extracted = await extractPassWithRetry({
-            sources: partition.sources,
+          const recovered = await extractPassWithTruncationRecovery({
+            partition,
             change: window.change,
             context: {
               previousFeatureNames: [...knownFeatureNames],
@@ -727,12 +728,13 @@ async function runAnalysisBody(run: RunContext) {
               outputLanguage: run.outputLanguage,
               billing: { runId: run.id, accountId: run.accountId ?? null, chargeComponent: "main" },
             },
-            allowSet: evidenceAllowSet(partition, window.change),
             label: `converge${round}-${index + 1}/${run.id}`,
           });
-          for (const feature of extracted.result.features) knownFeatureNames.add(feature.name);
-          chunks.push({ result: extracted.result });
-          passInfos.push(extracted.pass);
+          for (const chunk of recovered.chunks) {
+            for (const feature of chunk.result.features) knownFeatureNames.add(feature.name);
+          }
+          chunks.push(...recovered.chunks);
+          passInfos.push(...recovered.passes);
         }
         result = mergeChunkResults(chunks, (stats) => { mergeStats = stats; });
         const count = countMergedScenarios(result);
