@@ -159,7 +159,10 @@ describe("feature naming continuity", () => {
     expect(section).toContain("src/permission.ts");
     expect(section).toContain("其余既有功能由系统沿用上一版规格，请勿输出");
     expect(incrementalScopeSection(undefined)).toBeNull();
-    expect(incrementalScopeSection([])).toBeNull();
+    expect(incrementalScopeSection([])).not.toBeNull();
+    expect(incrementalScopeSection([])).toContain("本分区没有命中既有功能的变更路径");
+    expect(incrementalScopeSection([])).toContain("清单之外的新发现——必须输出");
+    expect(incrementalScopeSection([])).toContain("其余既有功能由系统沿用上一版规格，请勿输出");
   });
 
   it("requires affected features to revise against the anchor instead of re-enumerating", () => {

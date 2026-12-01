@@ -683,6 +683,7 @@ async function runAnalysisBody(run: RunContext) {
         outputLanguage: run.outputLanguage,
         billing: { runId: run.id, accountId: run.accountId ?? null, chargeComponent: "main" },
       },
+      affectedPathsByName,
       label: `single/${run.id}`,
     });
     result = recovered.chunks.length === 1 ? recovered.chunks[0].result : mergeChunkResults(recovered.chunks, (stats) => { mergeStats = stats; });

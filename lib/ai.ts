@@ -342,13 +342,17 @@ export function specAnchoringSection(previousSpec?: SpecAnchorFeature[], maxChar
  * 其余既有功能由系统沿用上一版。零成本补救通道：宁可多写一条，不可漏写一条。
  */
 export function incrementalScopeSection(affectedFeatureNames?: string[], unassignedBehavioralPaths?: readonly string[], language: OutputLanguage = "zh-CN") {
-  if (!affectedFeatureNames || affectedFeatureNames.length === 0) return null;
+  if (!affectedFeatureNames) return null;
   if (language === "en") {
     const parts = [
       "[Incremental analysis mode]",
-      "Only the following features are analyzed in depth in this run (their code was touched by this commit):",
-      ...affectedFeatureNames.map((name) => `- ${name}`),
-      "All of the above features must be output: revise incrementally against the previous-spec anchor — scenarios whose behavior is unchanged reuse the original reference and text verbatim; genuinely changed behavior rewrites the corresponding entries; only genuinely new behavior adds entries; vanished behavior is no longer output. Per-feature output must not exceed the anchor count for that feature +3. Only when the anchor contains no such feature may you enumerate anew (usually 3-8 scenarios per feature, checking happy/edge/error exhaustively; boundary and error paths must not be omitted).",
+      ...(affectedFeatureNames.length === 0
+        ? ["This partition has no changed paths linked to existing features. Analyze only new behavior supported by this partition's source code."]
+        : [
+          "Only the following features are analyzed in depth in this run (their code was touched by this commit):",
+          ...affectedFeatureNames.map((name) => `- ${name}`),
+          "All of the above features must be output: revise incrementally against the previous-spec anchor — scenarios whose behavior is unchanged reuse the original reference and text verbatim; genuinely changed behavior rewrites the corresponding entries; only genuinely new behavior adds entries; vanished behavior is no longer output. Per-feature output must not exceed the anchor count for that feature +3. Only when the anchor contains no such feature may you enumerate anew (usually 3-8 scenarios per feature, checking happy/edge/error exhaustively; boundary and error paths must not be omitted).",
+        ]),
       "[New discoveries outside the list — must be output] If you find user-perceivable behavior in the window code or diff that does not belong to any existing feature above — including new entry points, modules, endpoints, features introduced by new files, or splits of existing features — you must output it as an independent feature; do not omit it because it is not in the list.",
     ];
     if (unassignedBehavioralPaths && unassignedBehavioralPaths.length > 0) {
@@ -361,9 +365,13 @@ export function incrementalScopeSection(affectedFeatureNames?: string[], unassig
   }
   const parts = [
     "【增量分析模式】",
-    "本次只深入分析以下功能（这些功能的代码被本次提交触及）：",
-    ...affectedFeatureNames.map((name) => `- ${name}`),
-    "上述功能必须全部输出：以上一版规格锚为基准做增量修订——行为未变的场景逐字沿用原编号与文字；行为确实变化的改写对应条目；确属新增的行为才新增条目；已消失的行为不再输出。每功能输出条数不得超过锚中该功能条数 +3。锚中没有该功能时才允许重新枚举（通常每功能 3-8 个场景，happy/edge/error 全部类别逐一检查，边界与错误路径不得省略）。",
+    ...(affectedFeatureNames.length === 0
+      ? ["本分区没有命中既有功能的变更路径，仅根据本分区源码核对新行为。"]
+      : [
+        "本次只深入分析以下功能（这些功能的代码被本次提交触及）：",
+        ...affectedFeatureNames.map((name) => `- ${name}`),
+        "上述功能必须全部输出：以上一版规格锚为基准做增量修订——行为未变的场景逐字沿用原编号与文字；行为确实变化的改写对应条目；确属新增的行为才新增条目；已消失的行为不再输出。每功能输出条数不得超过锚中该功能条数 +3。锚中没有该功能时才允许重新枚举（通常每功能 3-8 个场景，happy/edge/error 全部类别逐一检查，边界与错误路径不得省略）。",
+      ]),
     "【清单之外的新发现——必须输出】如果你在窗口代码或 diff 中发现不属于上述任何既有功能的用户可感知行为——包括新增的入口、模块、端点，新文件引入的新功能，或既有功能的拆分——必须作为独立功能输出，不得因为不在清单里而省略。",
   ];
   if (unassignedBehavioralPaths && unassignedBehavioralPaths.length > 0) {
