@@ -128,13 +128,6 @@ export interface PublicDemoEntry {
   organizationSlug: string;
 }
 
-/** 登录页公开演示入口（旧的单条签名）：app/login/page.tsx 在并行会话完成多入口改造前仍引用它；
- *  与下方 loadPublicDemoProducts 并存，重命名收尾后由对方删除。 */
-export async function loadPublicDemoProduct(): Promise<{ slug: string; name: string; organizationSlug: string } | null> {
-  const entries = await loadPublicDemoProducts();
-  return entries[0] ?? null;
-}
-
 /** 登录页公开演示入口：优先取数据库标记的全部 demo 产品（按创建顺序），env 白名单兜底；都没有则返回空数组（页面不渲染入口）。
  *  与匿名门禁 isPublicDemo 同源，保证列出的每个产品匿名访客都打得开。 */
 export async function loadPublicDemoProducts(): Promise<PublicDemoEntry[]> {
