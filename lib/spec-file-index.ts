@@ -47,6 +47,8 @@ export interface AffectedFeatureKeys {
   names: string[];
   /** 命中索引的 diff 路径（用于计算「未归属的行为变更」）。 */
   matchedPaths: Set<string>;
+  /** 受影响功能 → 触发它的证据路径，供截断恢复按分区拆分增量清单。 */
+  pathsByName?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 /** M9：diff 触碰的文件 ∩ 反向索引 → 受影响的规格功能（stable_key 集合 + 名称清单）。 */
@@ -63,7 +65,13 @@ export async function loadAffectedFeatureKeys(repositoryId: number, paths: strin
   );
   const payload = Array.isArray(result) ? result[0] : [];
   const rows = (Array.isArray(payload) ? payload : []) as Array<{ stableKey: string; name: string; path: string }>;
-  return { keys: new Set(rows.map((row) => row.stableKey)), names: [...new Set(rows.map((row) => row.name))], matchedPaths: new Set(rows.map((row) => row.path)) };
+  const pathsByName = new Map<string, Set<string>>();
+  for (const row of rows) {
+    const paths = pathsByName.get(row.name) ?? new Set<string>();
+    paths.add(row.path);
+    pathsByName.set(row.name, paths);
+  }
+  return { keys: new Set(rows.map((row) => row.stableKey)), names: [...new Set(rows.map((row) => row.name))], matchedPaths: new Set(rows.map((row) => row.path)), pathsByName };
 }
 
 export async function loadAffectedEvidencePaths(repositoryId: number, affectedKeys: ReadonlySet<string>, execute: Execute = defaultExecute): Promise<string[]> {

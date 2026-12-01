@@ -513,6 +513,7 @@ async function runAnalysisBody(run: RunContext) {
   // M9：增量模式下计算受影响集并做保守放行判定；任一条件不满足即回退全量。
   let affectedKeys: ReadonlySet<string> | null = null;
   let affectedFeatureNames: string[] | undefined;
+  let affectedPathsByName: ReadonlyMap<string, ReadonlySet<string>> | undefined;
   // W0-10：未归属的行为变更文件 = 行为 diff 文件中未命中索引者——显式交给增量 prompt 核对
   let unassignedBehavioralPaths: string[] | undefined;
   if (!noBehavioralWindow && !languageSwitched && run.analyzeMode === "incremental") {
@@ -528,6 +529,7 @@ async function runAnalysisBody(run: RunContext) {
     if (resolved === "incremental") {
       affectedKeys = affected.keys;
       affectedFeatureNames = affected.names;
+      affectedPathsByName = affected.pathsByName;
       unassignedBehavioralPaths = behavioralPaths.filter((path) => !affected.matchedPaths.has(path));
     } else if (previousFeatureNames.length > 0) {
       // RC2（生产 run 125，2026-11-08）：全量回退不再裸跑——按行为变更集（patch-scan）
@@ -538,6 +540,7 @@ async function runAnalysisBody(run: RunContext) {
       if (behavioral.names.length > 0) {
         affectedKeys = behavioral.keys;
         affectedFeatureNames = behavioral.names;
+        affectedPathsByName = behavioral.pathsByName;
         unassignedBehavioralPaths = behavioralPaths.filter((path) => !behavioral.matchedPaths.has(path));
       }
     }
@@ -699,6 +702,7 @@ async function runAnalysisBody(run: RunContext) {
           outputLanguage: run.outputLanguage,
           billing: { runId: run.id, accountId: run.accountId ?? null, chargeComponent: "main" },
         },
+      affectedPathsByName,
         label: `pass${index + 1}/${run.id}`,
       });
       for (const chunk of recovered.chunks) {
@@ -728,6 +732,7 @@ async function runAnalysisBody(run: RunContext) {
               outputLanguage: run.outputLanguage,
               billing: { runId: run.id, accountId: run.accountId ?? null, chargeComponent: "main" },
             },
+      affectedPathsByName,
             label: `converge${round}-${index + 1}/${run.id}`,
           });
           for (const chunk of recovered.chunks) {

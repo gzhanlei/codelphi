@@ -146,6 +146,70 @@ describe("single-pass truncation recovery", () => {
     expect(recovered.passes).toHaveLength(2);
   });
 
+  it("splits affected features and previous-spec anchors by evidence paths", async () => {
+    const analyze = vi.fn<typeof analyzeWithAI>()
+      .mockRejectedValueOnce(new AiOutputTruncatedError())
+      .mockResolvedValueOnce(featureResult("Auth", "lib/a.ts"))
+      .mockResolvedValueOnce(featureResult("Exports", "lib/b.ts"));
+    const previousSpec = [
+      {
+        name: "Auth",
+        summary: "Auth",
+        scenarios: [{
+          reference: "HP-1",
+          context: "c",
+          action: "a",
+          outcome: "o",
+          category: "happy" as const,
+          evidence: [{ path: "lib/a.ts" }],
+        }],
+      },
+      {
+        name: "Billing",
+        summary: "Billing",
+        scenarios: [{
+          reference: "HP-1",
+          context: "c",
+          action: "a",
+          outcome: "o",
+          category: "happy" as const,
+          evidence: [{ path: "lib/b.ts" }],
+        }],
+      },
+      {
+        name: "Exports",
+        summary: "Exports",
+        scenarios: [{
+          reference: "HP-1",
+          context: "c",
+          action: "a",
+          outcome: "o",
+          category: "happy" as const,
+          evidence: [{ path: "lib/c.ts" }],
+        }],
+      },
+    ];
+    const affectedPathsByName = new Map([
+      ["Auth", new Set(["lib/a.ts"])],
+      ["Billing", new Set(["lib/b.ts"])],
+      ["Exports", new Set(["lib/c.ts"])],
+    ]);
+
+    await extractPassWithTruncationRecovery({
+      partition: twoSourcePartition,
+      change,
+      context: { previousFeatureNames: ["Auth", "Billing", "Exports"], previousSpec, affectedFeatureNames: ["Auth", "Billing", "Exports"] },
+      affectedPathsByName,
+      label: "single/8",
+      analyze,
+    });
+
+    expect(analyze.mock.calls[1][2]?.affectedFeatureNames).toEqual(["Auth"]);
+    expect(analyze.mock.calls[1][2]?.previousSpec?.map((feature) => feature.name)).toEqual(["Auth"]);
+    expect(analyze.mock.calls[2][2]?.affectedFeatureNames).toEqual(["Billing"]);
+    expect(analyze.mock.calls[2][2]?.previousSpec?.map((feature) => feature.name)).toEqual(["Billing"]);
+  });
+
   it("recursively splits a truncated half and preserves all three chunks", async () => {
     const analyze = vi.fn<typeof analyzeWithAI>()
       .mockRejectedValueOnce(new AiOutputTruncatedError())

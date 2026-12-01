@@ -104,6 +104,8 @@ export interface TruncationRecoveryOptions extends Omit<ExtractPassOptions, "sou
   label: string;
   /** 最大二分深度，默认 4（最多 16 个叶子分区）。 */
   maxDepth?: number;
+  /** 可选的受影响功能 → 触发证据路径映射，用于同步拆分增量功能清单。 */
+  affectedPathsByName?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 function canSplitPartition(partition: AnalysisPartition) {
@@ -146,6 +148,18 @@ function splitPartition(partition: AnalysisPartition): [AnalysisPartition, Analy
   return [halves[0], halves[1]];
 }
 
+function contextForPartition(options: TruncationRecoveryOptions, partition: AnalysisPartition): TruncationRecoveryOptions["context"] {
+  const affectedFeatureNames = options.context?.affectedFeatureNames;
+  if (!options.affectedPathsByName || !affectedFeatureNames) return options.context;
+  const paths = new Set(partition.slice.files.map((file) => file.path));
+  const names = affectedFeatureNames.filter((name) => {
+    const featurePaths = options.affectedPathsByName!.get(name);
+    return featurePaths ? [...featurePaths].some((path) => paths.has(path)) : false;
+  });
+  const previousSpec = options.context?.previousSpec?.filter((feature) => names.includes(feature.name));
+  return { ...(options.context ?? {}), affectedFeatureNames: names, previousSpec };
+}
+
 /**
  * 单次提取的输出截断恢复：按内容体积递归二分，默认最多 16 个叶子分区。
  * 普通成功与非截断重试完全复用 extractPassWithRetry；达到深度上限或只剩一个源文件时原样失败。
@@ -181,10 +195,10 @@ export async function extractPassWithTruncationRecovery(options: TruncationRecov
         leftFiles: left.sources.length,
         rightFiles: right.sources.length,
       });
-      const leftResult = await recover(left, { ...(context ?? {}), partition: { index: 1, total: 2 } }, `${label}/split-1`, depth + 1);
+      const leftResult = await recover(left, { ...(contextForPartition(options, left) ?? {}), partition: { index: 1, total: 2 } }, `${label}/split-1`, depth + 1);
       const leftFeatureNames = leftResult.chunks.flatMap((chunk) => chunk.result.features.map((feature) => feature.name));
       const previousFeatureNames = [...new Set([...(context?.previousFeatureNames ?? []), ...leftFeatureNames])];
-      const rightResult = await recover(right, { ...(context ?? {}), previousFeatureNames, partition: { index: 2, total: 2 } }, `${label}/split-2`, depth + 1);
+      const rightResult = await recover(right, { ...(contextForPartition(options, right) ?? {}), previousFeatureNames, partition: { index: 2, total: 2 } }, `${label}/split-2`, depth + 1);
       return {
         chunks: [...leftResult.chunks, ...rightResult.chunks],
         passes: [...leftResult.passes, ...rightResult.passes],
