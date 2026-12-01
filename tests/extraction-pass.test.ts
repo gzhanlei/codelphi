@@ -170,6 +170,36 @@ describe("single-pass truncation recovery", () => {
     expect(mergeChunkResults(recovered.chunks).features.map((feature) => feature.name)).toEqual(["Auth", "Billing", "Exports"]);
   });
 
+  it("allows a fourth split level by default when earlier leaves still truncate", async () => {
+    const files = Array.from({ length: 16 }, (_, index) => ({ path: `lib/f${index}.ts` }));
+    const deepPartition = {
+      slice: { files },
+      sources: files.map((file) => ({ ...file, content: `1: ${file.path}` })),
+    } as AnalysisPartition;
+    let successful = 0;
+    const analyze = vi.fn<typeof analyzeWithAI>()
+      .mockRejectedValueOnce(new AiOutputTruncatedError())
+      .mockRejectedValueOnce(new AiOutputTruncatedError())
+      .mockRejectedValueOnce(new AiOutputTruncatedError())
+      .mockRejectedValueOnce(new AiOutputTruncatedError())
+      .mockImplementation(async (sources) => {
+        const name = ["F0", "F1", "F2", "F3", "F4"][successful];
+        successful += 1;
+        return featureResult(name, sources[0].path);
+      });
+
+    const recovered = await extractPassWithTruncationRecovery({
+      partition: deepPartition,
+      change,
+      context: {},
+      label: "single/8",
+      analyze,
+    });
+
+    expect(analyze).toHaveBeenCalledTimes(9);
+    expect(recovered.chunks.flatMap((chunk) => chunk.result.features.map((feature) => feature.name))).toEqual(["F0", "F1", "F2", "F3", "F4"]);
+  });
+
   it("stops splitting at the configured depth and when only one source remains", async () => {
     const splitFailure = vi.fn<typeof analyzeWithAI>().mockRejectedValue(new AiOutputTruncatedError());
     await expect(extractPassWithTruncationRecovery({

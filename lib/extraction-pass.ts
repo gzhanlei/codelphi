@@ -102,7 +102,7 @@ export async function extractPassWithRetry(options: ExtractPassOptions): Promise
 export interface TruncationRecoveryOptions extends Omit<ExtractPassOptions, "sources" | "allowSet" | "label"> {
   partition: AnalysisPartition;
   label: string;
-  /** 最大二分深度，默认 3（最多 8 个叶子分区）。 */
+  /** 最大二分深度，默认 4（最多 16 个叶子分区）。 */
   maxDepth?: number;
 }
 
@@ -131,7 +131,7 @@ function splitPartition(partition: AnalysisPartition): [AnalysisPartition, Analy
 }
 
 /**
- * 单次提取的输出截断恢复：按内容体积递归二分，默认最多 8 个叶子分区。
+ * 单次提取的输出截断恢复：按内容体积递归二分，默认最多 16 个叶子分区。
  * 普通成功与非截断重试完全复用 extractPassWithRetry；达到深度上限或只剩一个源文件时原样失败。
  */
 export async function extractPassWithTruncationRecovery(options: TruncationRecoveryOptions): Promise<{
@@ -157,7 +157,7 @@ export async function extractPassWithTruncationRecovery(options: TruncationRecov
       const extracted = await extract(partition, context, label);
       return { chunks: [{ result: extracted.result }], passes: [extracted.pass] };
     } catch (error) {
-      if (!AiOutputTruncatedError.isInstance(error) || partition.sources.length < 2 || depth >= (options.maxDepth ?? 3)) throw error;
+      if (!AiOutputTruncatedError.isInstance(error) || partition.sources.length < 2 || depth >= (options.maxDepth ?? 4)) throw error;
       const [left, right] = splitPartition(partition);
       console.warn("[analysis] extraction truncated; splitting pass", {
         label,
