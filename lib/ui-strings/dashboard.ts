@@ -12,27 +12,10 @@ export const LOGIN = {
     "zh-CN": "把 GitHub 代码变更翻译成人人看得懂的行为变化与回归范围：每条结论附代码证据，采纳前经人工核实。",
     en: "Translate GitHub code changes into behavior changes and regression scopes everyone can read: every claim carries code evidence and is signed off by human review.",
   },
-  panelEyebrow: { "zh-CN": "工作区登录", en: "Workspace sign-in" },
   welcome: { "zh-CN": "欢迎回来", en: "Welcome back" },
-  chandlerIntro: { "zh-CN": "使用 Chandler 统一账号继续；账号与密码由 Chandler 统一身份服务保管。", en: "Continue with your Chandler account; credentials stay in the Chandler identity service." },
-  chandlerButton: { "zh-CN": "使用 Chandler 登录", en: "Sign in with Chandler" },
   allChandlerUsers: { "zh-CN": "所有 Chandler 用户均可登录，自动创建个人工作区", en: "Any Chandler user can sign in; a personal workspace is created automatically" },
-  dataNoticeLine: {
-    "zh-CN": "数据说明：源码仅发送给部署配置的 AI 网关及其上游，不用于模型训练。",
-    en: "Data notice: source code is sent only to the configured AI gateway and its upstream; it is not used for model training.",
-  },
   demoEntryTitle: { "zh-CN": "不想登录？先看公开演示", en: "Not ready to sign in? Try the public demo" },
-  demoEntryBody: { "zh-CN": " 的规格清单、回归用例与 30 天变更索引全部匿名只读开放。", en: "'s spec list, regression cases and 30-day change index are all open anonymously in read-only mode." },
-  demoEnter: { "zh-CN": "进入在线演示 →", en: "Open the live demo →" },
-  demoExportsTitle: { "zh-CN": "高级演示导出", en: "Advanced demo exports" },
-  demoExports: {
-    specJson: { "zh-CN": "规格清单（spec.json）", en: "Spec list (spec.json)" },
-    gherkin: { "zh-CN": "Gherkin 回归用例", en: "Gherkin regression cases" },
-    markdown: { "zh-CN": "Markdown 规格书", en: "Markdown spec document" },
-    changeIndex: { "zh-CN": "30 天变更索引", en: "30-day change index" },
-    explainer: { "zh-CN": "Explainer 一页说明", en: "One-page explainer" },
-  } satisfies Record<string, LocaleEntry>,
-} satisfies Record<string, LocaleEntry | Record<string, LocaleEntry>>;
+} satisfies Record<string, LocaleEntry>;
 
 // ── 自建注册/登录表单（Chandler 密码认证通道） ──
 export const AUTH_FORM = {

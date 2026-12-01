@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { dbExecute, searchSpec, renderExplainer, resolveDemo } = vi.hoisted(() => ({
   dbExecute: vi.fn(),
@@ -35,7 +35,7 @@ import { GET as explainerGET } from "../app/api/products/[slug]/explainer/route"
 import { getSessionUser, requireSessionUser } from "../lib/session";
 import { requireProductAccess } from "../lib/product-access";
 // 模块 mock 顶替了公开导出；助手本身的单测要走真实实现（它只依赖已 mock 的 lib/db）。
-const { resolveLegacyPublicDemoProduct } = await vi.importActual<typeof import("../lib/public-demo")>("../lib/public-demo");
+const { resolveLegacyPublicDemoProduct, loadPublicDemoProducts } = await vi.importActual<typeof import("../lib/public-demo")>("../lib/public-demo");
 
 const access = {
   product: { id: 1, slug: "codelphi", name: "CoDelphi", description: "d", organizationId: 7 },
@@ -160,5 +160,41 @@ describe("resolveLegacyPublicDemoProduct", () => {
   it("returns null when the product does not exist", async () => {
     dbExecute.mockResolvedValue([[], undefined]);
     expect(await resolveLegacyPublicDemoProduct("ghost")).toBeNull();
+  });
+});
+
+describe("loadPublicDemoProducts", () => {
+  afterEach(() => { delete process.env.PUBLIC_DEMO_SLUGS; });
+
+  it("returns every product flagged as public demo in the database, oldest first", async () => {
+    dbExecute.mockResolvedValue([[
+      { slug: "dict", name: "人名地名翻译词典", organization_slug: "u-1" },
+      { slug: "codelphi", name: "CoDelphi", organization_slug: "u-1" },
+    ], undefined]);
+    expect(await loadPublicDemoProducts()).toEqual([
+      { slug: "dict", name: "人名地名翻译词典", organizationSlug: "u-1" },
+      { slug: "codelphi", name: "CoDelphi", organizationSlug: "u-1" },
+    ]);
+    expect(dbExecute).toHaveBeenLastCalledWith(expect.stringContaining("is_public_demo = 1"));
+  });
+
+  it("prefers database flags over the env whitelist", async () => {
+    process.env.PUBLIC_DEMO_SLUGS = "codelphi";
+    dbExecute.mockResolvedValue([[{ slug: "dict", name: "人名地名翻译词典", organization_slug: "u-1" }], undefined]);
+    expect(await loadPublicDemoProducts()).toEqual([{ slug: "dict", name: "人名地名翻译词典", organizationSlug: "u-1" }]);
+  });
+
+  it("falls back to every env whitelist slug when nothing is flagged in the database", async () => {
+    process.env.PUBLIC_DEMO_SLUGS = " Reporadar , demo-two ,";
+    dbExecute.mockResolvedValue([[], undefined]);
+    expect(await loadPublicDemoProducts()).toEqual([
+      { slug: "reporadar", name: "reporadar", organizationSlug: "" },
+      { slug: "demo-two", name: "demo-two", organizationSlug: "" },
+    ]);
+  });
+
+  it("returns an empty list when neither gate names a product", async () => {
+    dbExecute.mockResolvedValue([[], undefined]);
+    expect(await loadPublicDemoProducts()).toEqual([]);
   });
 });
