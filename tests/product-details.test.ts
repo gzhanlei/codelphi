@@ -91,7 +91,9 @@ describe("product details", () => {
     expect(loadFeatureFlowGraphs).toHaveBeenCalledWith(expect.anything(), 3, [expect.objectContaining({ name: "Login" })]);
     expect(details?.changes).toHaveLength(1);
     expect(details?.reviewedChanges).toEqual([{ id: 10, releaseId: 6, featureName: "Login", kind: "reviewed", description: "Reviewed internals", userImpact: "", evidence: [] }]);
-    expect(details?.behaviorChanges[0]).toMatchObject({ before: { old: true }, after: { new: true } });
+    // 投影只外发渲染字段：夹具里的 old/new 不是主体字段，被裁掉后 before/after 为空对象
+    expect(details?.behaviorChanges[0].before).toEqual({});
+    expect(details?.behaviorChanges[0].after).toEqual({});
     expect(details?.foldedChanges).toEqual([]);
     expect(details).not.toHaveProperty("architecture");
     expect(details?.latestRun?.status).toBe("succeeded");
@@ -166,6 +168,40 @@ describe("product details", () => {
     expect(details?.changes[0].evidence).toEqual([{ path: "lib/analysis.ts", startLine: 50, url: blob(50) }]);
     expect(details?.behaviorChanges[0].before).toMatchObject({ evidence: [{ path: "lib/analysis.ts", startLine: 30, url: blob(30) }] });
     expect(details?.behaviorChanges[0].after).toMatchObject({ evidence: [{ path: "lib/analysis.ts", startLine: 40, url: blob(40) }] });
+  });
+
+  it("projects before/after subjects to the rendered fields and drops nested scenarios", async () => {
+    execute.mockImplementation(async (sql: string = "") => {
+      if (sql.includes("FROM products")) return [[product]];
+      if (sql.includes("FROM repositories")) return [[{ provider: "github", owner: "gzhanlei", name: "codelphi", defaultBranch: "main" }]];
+      if (sql.includes("FROM analysis_runs")) return [[{ status: "succeeded", errorMessage: null }]];
+      if (sql.includes("FROM features")) return [[]];
+      if (sql.includes("FROM releases")) return [[{ id: 6, title: "v1", summary: "Release", sha: "abc", url: "https://github.com/commit/abc", committedAt: new Date("2026-11-01T00:00:00Z"), specVersionId: 3 }]];
+      if (sql.includes("r.hit_type AS hitType")) return [[]];
+      if (sql.includes("AS changeId")) return [[]];
+      if (sql.includes("COALESCE(ss.reference")) return [[]];
+      if (sql.includes("FROM changes")) return [[]];
+      if (sql.includes("FROM spec_changes")) return [[
+        { id: 8, releaseId: 6, kind: "modified", entityType: "feature", featureName: "Login", scenarioReference: "", summary: "Feature changed", beforeJson: JSON.stringify({ id: 1, name: "Login", summary: "OAuth", source: "generated", parentKey: null, scenarios: [{ reference: "HP-1", context: "big", action: "blob", outcome: "dropped" }], evidence: [{ path: "lib/a.ts", startLine: 1 }] }), afterJson: JSON.stringify({ name: "Login", summary: "OAuth v2", scenarios: [] }) },
+        { id: 9, releaseId: 6, kind: "modified", entityType: "scenario", featureName: "Login", scenarioReference: "HP-1", summary: "Scenario changed", beforeJson: JSON.stringify({ reference: "HP-1", context: "c", action: "a", outcome: "o", category: "happy", step_order: 1, evidence: [] }), afterJson: JSON.stringify({ reference: "HP-1", context: "c2", action: "a2", outcome: "o2", category: "happy", evidence: [] }) },
+      ]];
+      if (sql.includes("AS baseVersionId")) return [[{ versionId: 3, baseVersionId: null }]];
+      if (sql.includes("FROM spec_features WHERE spec_version_id IN")) return [[]];
+      if (sql.includes("FROM spec_scenarios ss JOIN")) return [[]];
+      if (sql.includes("FROM release_files WHERE behavioral_change")) return [[]];
+      if (sql.includes("FROM analysis_coverage_receipts")) return [[{ specVersionId: 3, implFilesAssembled: 1, implFilesTotal: 2, implBytesAssembled: 1000, implBytesTotal: 4000, coverageRatio: 0.25, partitionsUsed: 1, partitionsCapped: 0 }]];
+      if (sql.includes("analysis_completeness_ledger")) return [[{ runId: 9, sourceCoverage: "partial", behavioralEnumeration: "complete", extractionCompletion: "complete", evidenceIntegrity: "complete", mergeIntegrity: "partial", verification: "not_applicable", overall: "partial", details: {} }]];
+      if (sql.includes("FROM release_reviewed_items")) return [[]];
+      if (!sql) return [[]];
+      throw new Error(`Unexpected query: ${sql}`);
+    });
+    const details = await getProductDetails("radar");
+    // 功能主体只留渲染字段（name/summary + 证据链接用的 evidence），嵌套 scenarios 与 id/source/parentKey 不外发
+    expect(details?.behaviorChanges[0].before).toEqual({ name: "Login", summary: "OAuth", evidence: [{ path: "lib/a.ts", startLine: 1 }] });
+    expect(details?.behaviorChanges[0].after).toEqual({ name: "Login", summary: "OAuth v2" });
+    // 场景主体留 reference + 三段式（isScenarioSubject 靠 reference 判别）
+    expect(details?.behaviorChanges[1].before).toEqual({ reference: "HP-1", context: "c", action: "a", outcome: "o", evidence: [] });
+    expect(details?.behaviorChanges[1].after).toEqual({ reference: "HP-1", context: "c2", action: "a2", outcome: "o2", evidence: [] });
   });
 
   it("leaves evidence untouched when the latest run has no revision", async () => {

@@ -52,6 +52,20 @@ function decorateSubject(value: unknown, source?: EvidenceSource): unknown {
   return { ...subject, evidence: decorateEvidence(subject.evidence, source) };
 }
 
+/** 页面只渲染主体的一小部分：场景取 reference + 三段式，功能取 name + summary，两者都带 evidence（证据链接用）。
+ *  快照里其余字段（嵌套 scenarios 数组、id/source/parentKey 等）没有任何渲染或下游消费方，
+ *  却是页面载荷的大头（6545 条 before/after 里 scenarios 占 ~5MB），组装视图时一律不外发。 */
+function projectSubject(value: unknown): unknown {
+  if (typeof value !== "object" || value === null) return value;
+  const subject = value as Record<string, unknown>;
+  const keys = "reference" in subject ? ["reference", "context", "action", "outcome", "evidence"] : ["name", "summary", "evidence"];
+  return Object.fromEntries(keys.filter((key) => key in subject).map((key) => [key, subject[key]]));
+}
+
+function projectChangeSubjects<T extends { before: unknown; after: unknown }>(change: T): T {
+  return { ...change, before: projectSubject(change.before), after: projectSubject(change.after) };
+}
+
 async function queryByIds<T>(ids: number[], query: string) {
   if (ids.length === 0) return [] as T[];
   const placeholders = ids.map(() => "?").join(",");
@@ -440,10 +454,10 @@ export async function getProductDetails(slug: string, organizationId?: number, o
     releaseTotal,
     changes: changes.map((change) => ({ ...change, evidence: decorateEvidence(change.evidence, source) })),
     reviewedChanges: reviewedChanges.map((change) => ({ ...change, evidence: decorateEvidence(change.evidence, source) })),
-    behaviorChanges: annotateSuspectedRenames(behaviorChanges.map((change) => ({ ...change, before: decorateSubject(change.before, source), after: decorateSubject(change.after, source) }))),
+    behaviorChanges: annotateSuspectedRenames(behaviorChanges.map((change) => ({ ...change, before: decorateSubject(projectSubject(change.before), source), after: decorateSubject(projectSubject(change.after), source) }))),
     behavioralReleaseIds,
     regressionTasks,
-    foldedChanges: foldedChanges.map((change) => ({ ...change, before: decorateSubject(change.before, source), after: decorateSubject(change.after, source) })),
+    foldedChanges: foldedChanges.map((change) => ({ ...change, before: decorateSubject(projectSubject(change.before), source), after: decorateSubject(projectSubject(change.after), source) })),
     coverage,
     completeness,
     scenarioStats: lightScenarios ? { total: scenarioTotal, manual: scenarioManual, countByFeature: scenarioCountByFeature } : undefined,
@@ -496,8 +510,8 @@ export async function loadReleasePage(slug: string, organizationId: number | und
     releases,
     changes: changes.map((change) => ({ ...change, evidence: decorateEvidence(change.evidence, source) })),
     reviewedChanges: reviewedChanges.map((change) => ({ ...change, evidence: decorateEvidence(change.evidence, source) })),
-    behaviorChanges: annotateSuspectedRenames(behaviorChanges.map((change) => ({ ...change, before: decorateSubject(change.before, source), after: decorateSubject(change.after, source) }))),
-    foldedChanges: foldedChanges.map((change) => ({ ...change, before: decorateSubject(change.before, source), after: decorateSubject(change.after, source) })),
+    behaviorChanges: annotateSuspectedRenames(behaviorChanges.map((change) => ({ ...change, before: decorateSubject(projectSubject(change.before), source), after: decorateSubject(projectSubject(change.after), source) }))),
+    foldedChanges: foldedChanges.map((change) => ({ ...change, before: decorateSubject(projectSubject(change.before), source), after: decorateSubject(projectSubject(change.after), source) })),
     regressionTasks,
   };
 }
