@@ -29,14 +29,23 @@ export interface ReleaseChangeProjection {
 
 const needsRegression = (task: RegressionTaskView) => task.status === "pending" || task.status === "failed";
 
+/** 懒加载下筛选走行级统计标志；stats 缺失（旧载荷/首屏最新发布）时回退按已加载条目推导，口径不变。 */
+function releaseIsHighlighted(release: ReleaseRow, behaviorChanges: BehaviorChangeRow[]): boolean {
+  if (release.stats) return release.stats.hasHighlight;
+  return behaviorChanges.some((change) => change.releaseId === release.id && Boolean(change.highlightType));
+}
+
+function releaseNeedsRegression(release: ReleaseRow, regressionTasks: RegressionTaskView[]): boolean {
+  if (release.stats) return release.stats.regressionPending > 0 || release.stats.regressionFailed > 0;
+  return regressionTasks.some((task) => task.releaseId === release.id && needsRegression(task));
+}
+
 /** Filter whole releases; card contents stay intact and all counts use loaded rows only. */
 export function projectReleaseChanges(input: Pick<ReleaseChangeCollection, "releases" | "behaviorChanges" | "regressionTasks">, filter: ReleaseChangeFilter): ReleaseChangeProjection {
-  const highlighted = new Set(input.behaviorChanges.filter((change) => Boolean(change.highlightType)).map((change) => change.releaseId));
-  const attention = new Set(input.regressionTasks.filter(needsRegression).map((task) => task.releaseId));
   const counts = { highlights: 0, all: input.releases.length, needsRegression: 0 };
   const releases = input.releases.filter((release) => {
-    const hasHighlight = highlighted.has(release.id);
-    const hasRegression = attention.has(release.id);
+    const hasHighlight = releaseIsHighlighted(release, input.behaviorChanges);
+    const hasRegression = releaseNeedsRegression(release, input.regressionTasks);
     if (hasHighlight) counts.highlights += 1;
     if (hasRegression) counts.needsRegression += 1;
     return filter === "all" || (filter === "highlights" ? hasHighlight : hasRegression);
@@ -59,6 +68,20 @@ export function appendReleasePage(current: ReleaseChangeCollection, page: Releas
     behaviorChanges: [...current.behaviorChanges, ...page.behaviorChanges],
     foldedChanges: [...current.foldedChanges, ...page.foldedChanges],
     regressionTasks: [...current.regressionTasks, ...page.regressionTasks],
+  };
+}
+
+/** 懒加载展开后合并单发布明细：该发布的旧行（若有）整组替换，其余发布不受影响。 */
+export function mergeReleaseDetail(current: ReleaseChangeCollection, detail: ReleasePagePayload): ReleaseChangeCollection {
+  const releasedId = detail.releases[0]?.id;
+  const dropRelease = <T extends { releaseId: number }>(rows: T[]): T[] => rows.filter((row) => row.releaseId !== releasedId);
+  return {
+    releases: current.releases.map((release) => (release.id === releasedId && detail.releases[0] ? detail.releases[0] : release)),
+    changes: [...dropRelease(current.changes), ...detail.changes],
+    reviewedChanges: [...dropRelease(current.reviewedChanges), ...detail.reviewedChanges],
+    behaviorChanges: [...dropRelease(current.behaviorChanges), ...detail.behaviorChanges],
+    foldedChanges: [...dropRelease(current.foldedChanges), ...detail.foldedChanges],
+    regressionTasks: [...dropRelease(current.regressionTasks), ...detail.regressionTasks],
   };
 }
 

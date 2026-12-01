@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import type { UiLocale } from "@/lib/ui-locale";
 import { pick } from "@/lib/ui-locale";
 import { RELEASE_CARD } from "@/lib/ui-strings/product";
@@ -37,13 +37,18 @@ function ReasonTags({ task, locale = "zh-CN" }: { task: RegressionTaskView; loca
   );
 }
 
-function RegressionChecklist({ slug, release, changes, tasks, canEdit, open = false, locale = "zh-CN" }: {
+function RegressionChecklist({ slug, release, changes, tasks, canEdit, open = false, loaded = true, loading = false, detailError = "", onExpand, locale = "zh-CN" }: {
   slug: string;
   release: ReleaseRow;
   changes: BehaviorChangeRow[];
   tasks: RegressionTaskView[];
   canEdit: boolean;
   open?: boolean;
+  /** 懒加载：本发布明细是否已取回；未取回时只画骨架与加载占位。 */
+  loaded?: boolean;
+  loading?: boolean;
+  detailError?: string;
+  onExpand?: () => void;
   locale?: UiLocale;
 }) {
   const router = useRouter();
@@ -86,12 +91,14 @@ function RegressionChecklist({ slug, release, changes, tasks, canEdit, open = fa
   const statuses: RegressionTaskStatus[] = ["pending", "passed", "failed", "skipped"];
 
   return (
-    <details className="behavior-section regression-section" id={`regression-${release.id}`} open={open}>
+    <details className="behavior-section regression-section" id={`regression-${release.id}`} open={open} onToggle={(event) => { if (event.currentTarget.open) onExpand?.(); }}>
       <summary><h3>
         {pick(locale, RELEASE_CARD.regressionHeading)}
         <a className="overview-text-link" href={`/api/products/${slug}/releases/${release.id}/regression`}>{pick(locale, RELEASE_CARD.exportMarkdown)}</a>
       </h3></summary>
-      {[...byFeature.entries()].map(([featureName, featureTasks]) => (
+      {!loaded ? (
+        <p className={detailError ? "overview-error" : "overview-note"} role="status">{detailError || pick(locale, RELEASE_CARD.loadingDetail)}</p>
+      ) : [...byFeature.entries()].map(([featureName, featureTasks]) => (
         <div className="regression-feature" key={featureName}>
           <h4>{featureName}</h4>
           {featureTasks.map((task) => {
@@ -151,17 +158,25 @@ function RegressionChecklist({ slug, release, changes, tasks, canEdit, open = fa
   );
 }
 
-function BehaviorList({ slug, release, changes, tasks, canEdit, open, locale = "zh-CN" }: {
+function BehaviorList({ slug, release, changes, tasks, canEdit, open, loaded, loading, detailError, onExpand, locale = "zh-CN" }: {
   slug: string;
   release: ReleaseRow;
   changes: BehaviorChangeRow[];
   tasks: RegressionTaskView[];
   canEdit: boolean;
   open: boolean;
+  loaded?: boolean;
+  loading?: boolean;
+  detailError?: string;
+  onExpand?: () => void;
   locale?: UiLocale;
 }) {
-  if (tasks.length > 0) return <RegressionChecklist slug={slug} release={release} changes={changes} tasks={tasks} canEdit={canEdit} open={open} locale={locale} />;
-  return changes.length === 0 ? <QuietRelease specVersionId={release.specVersionId} locale={locale} /> : null;
+  const stats = release.stats;
+  // 懒加载：回归区骨架按行级标志画（tasks 未取回时也要有落点）；安静判定按统计，回退已加载行。
+  const hasTasks = tasks.length > 0 || (stats?.hasRegressionTasks ?? false);
+  if (hasTasks) return <RegressionChecklist slug={slug} release={release} changes={changes} tasks={tasks} canEdit={canEdit} open={open} loaded={loaded} loading={loading} detailError={detailError} onExpand={onExpand} locale={locale} />;
+  const noBehavior = stats ? stats.behaviorCount === 0 : changes.length === 0;
+  return noBehavior ? <QuietRelease specVersionId={release.specVersionId} locale={locale} /> : null;
 }
 
 function AiChangeList({ changes, locale = "zh-CN" }: { changes: ChangeRow[]; locale?: UiLocale }) {
@@ -174,7 +189,7 @@ function TechnicalBehaviorList({ changes, locale = "zh-CN" }: { changes: Behavio
   return <div className="behavior-section technical-behavior-section"><h3>{pick(locale, RELEASE_CHANGE_VIEW.behaviorHeading)}</h3>{changes.map((change) => <BehaviorChangeItem change={change} key={change.id} />)}</div>;
 }
 
-export function ReleaseCard({ slug, release, changes, reviewedChanges = [], behaviorChanges, foldedChanges = [], tasks = [], canEdit = false, defaultOpen = false, deepLinkHash = "", locale = "zh-CN" }: {
+export function ReleaseCard({ slug, release, changes, reviewedChanges = [], behaviorChanges, foldedChanges = [], tasks = [], canEdit = false, defaultOpen = false, deepLinkHash = "", detailLoaded = true, detailLoading = false, detailError = "", onExpand, locale = "zh-CN" }: {
   slug: string;
   release: ReleaseRow;
   changes: ChangeRow[];
@@ -186,6 +201,12 @@ export function ReleaseCard({ slug, release, changes, reviewedChanges = [], beha
   defaultOpen?: boolean;
   /** Current URL hash supplied by ProductChanges after hydration/hash navigation. */
   deepLinkHash?: string;
+  /** 懒加载：本发布明细是否已取回（首屏默认展开的最新发布由服务端随页下发，视为已取回）。 */
+  detailLoaded?: boolean;
+  detailLoading?: boolean;
+  detailError?: string;
+  /** 任一披露块展开时触发一次明细拉取；父组件按 releaseId 去重。 */
+  onExpand?: () => void;
   locale?: UiLocale;
 }) {
   const releaseChanges = changes.filter((change) => change.releaseId === release.id);
@@ -201,9 +222,34 @@ export function ReleaseCard({ slug, release, changes, reviewedChanges = [], beha
   const releaseBehaviorChanges = behaviorChanges.filter((change) => change.releaseId === release.id);
   const releaseFolded = foldedChanges.filter((change) => change.releaseId === release.id);
   const releaseTasks = tasks.filter((task) => task.releaseId === release.id);
-  const regression = regressionSummary(releaseTasks, release.id);
+  const stats = release.stats;
+  // 折叠态也要显示计数与回归摘要：优先行级统计，stats 缺失（旧载荷兜底）回退已加载行。
+  const behaviorCount = stats?.behaviorCount ?? releaseBehaviorChanges.length;
+  const notesCount = stats?.notesCount ?? (releaseChanges.length + releaseReviewedChanges.length);
+  const foldedCount = stats?.foldedCount ?? releaseFolded.length;
+  const regression = stats
+    ? { total: stats.regressionTotal, pending: stats.regressionPending, failed: stats.regressionFailed }
+    : regressionSummary(releaseTasks, release.id);
   const isOpen = defaultOpen || openByHash;
-  const hasDetails = releaseBehaviorChanges.length > 0 || releaseChanges.length > 0 || releaseReviewedChanges.length > 0;
+  const hasDetails = behaviorCount > 0 || notesCount > 0;
+  // 明细已取回（或首屏随页下发）才渲染列表；否则披露块里显示加载/错误占位。
+  const detailVisible = detailLoaded || releaseBehaviorChanges.length > 0 || releaseChanges.length > 0 || releaseReviewedChanges.length > 0;
+  const expandDetail = () => onExpand?.();
+  // 深链/翻页后卡片带着 open=true 挂载，不发生 toggle 事件，这里补一次拉取。
+  const mountFetchDone = useRef(false);
+  useEffect(() => {
+    if (!openByHash || detailLoaded || mountFetchDone.current) return;
+    mountFetchDone.current = true;
+    expandDetail();
+  }, [openByHash, detailLoaded]);
+  const onExpandToggle = (event: SyntheticEvent<HTMLDetailsElement>) => {
+    if (event.currentTarget.open) expandDetail();
+  };
+  const detailPlaceholder = !detailVisible ? (
+    detailError
+      ? <p className="overview-error" role="alert">{detailError}</p>
+      : <p className="overview-note" role="status">{pick(locale, RELEASE_CARD.loadingDetail)}</p>
+  ) : null;
   return (
     <section className="release-card" id={`release-${release.id}`} ref={sectionRef}>
       <div className="release-header">
@@ -228,23 +274,29 @@ export function ReleaseCard({ slug, release, changes, reviewedChanges = [], beha
         </a>
       ) : null}
       {hasDetails ? (
-        <details className="release-details" open={isOpen}>
+        <details className="release-details" open={isOpen} onToggle={onExpandToggle}>
           <summary>
-            <span>{pick(locale, RELEASE_CARD.detailsSummary).replace("{behavior}", String(releaseBehaviorChanges.length)).replace("{notes}", String(releaseChanges.length + releaseReviewedChanges.length))}</span>
+            <span>{pick(locale, RELEASE_CARD.detailsSummary).replace("{behavior}", String(behaviorCount)).replace("{notes}", String(notesCount))}</span>
             <span className="release-details-toggle">{isOpen ? pick(locale, RELEASE_CARD.collapse) : pick(locale, RELEASE_CARD.expand)}</span>
           </summary>
-          <TechnicalBehaviorList changes={releaseBehaviorChanges} locale={locale} />
-          <AiChangeList changes={[...releaseChanges, ...releaseReviewedChanges]} locale={locale} />
+          {detailPlaceholder}
+          {detailVisible ? (
+            <>
+              <TechnicalBehaviorList changes={releaseBehaviorChanges} locale={locale} />
+              <AiChangeList changes={[...releaseChanges, ...releaseReviewedChanges]} locale={locale} />
+            </>
+          ) : null}
         </details>
       ) : null}
-      <BehaviorList slug={slug} release={release} changes={releaseBehaviorChanges} tasks={releaseTasks} canEdit={canEdit} open={isOpen} locale={locale} />
-      {releaseFolded.length > 0 ? (
-        <details className="release-details folded-changes">
+      <BehaviorList slug={slug} release={release} changes={releaseBehaviorChanges} tasks={releaseTasks} canEdit={canEdit} open={isOpen} loaded={detailLoaded} loading={detailLoading} detailError={detailError} onExpand={expandDetail} locale={locale} />
+      {foldedCount > 0 ? (
+        <details className="release-details folded-changes" onToggle={onExpandToggle}>
           <summary>
-            <span>{pick(locale, RELEASE_CARD.foldedSummary).replace("{count}", String(releaseFolded.length))}</span>
+            <span>{pick(locale, RELEASE_CARD.foldedSummary).replace("{count}", String(foldedCount))}</span>
             <span className="release-details-toggle">{pick(locale, RELEASE_CARD.expand)}</span>
           </summary>
-          {releaseFolded.map((change) => <BehaviorChangeItem change={change} key={change.id} />)}
+          {detailPlaceholder}
+          {detailVisible ? releaseFolded.map((change) => <BehaviorChangeItem change={change} key={change.id} />) : null}
         </details>
       ) : null}
     </section>

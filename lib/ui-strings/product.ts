@@ -242,6 +242,8 @@ export const FEATURE_HISTORY = {
 
 // ── 发布卡与回归清单（components/release-card.tsx） ──
 export const RELEASE_CARD = {
+  loadingDetail: { "zh-CN": "明细加载中…", en: "Loading details…" },
+  loadDetailError: { "zh-CN": "明细加载失败；收起后重新展开可重试。", en: "Failed to load details; collapse and expand again to retry." },
   quietRelease: {
     "zh-CN": "本次分析未发现规格行为变化，无需全量回归；建议做瘦身回归——按近期风险抽查核心路径与既有冒烟用例即可。",
     en: "This analysis found no spec behavior changes, so no full regression is needed; we suggest a slim regression — spot-check core paths and existing smoke cases based on recent risk.",

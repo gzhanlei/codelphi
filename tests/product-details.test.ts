@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getProductDetails, loadReleasePage, __clearFoldedCacheForTests } from "../lib/product-details";
+import { getProductDetails, loadReleaseDetail, loadReleasePage, __clearFoldedCacheForTests } from "../lib/product-details";
 
 const { execute } = vi.hoisted(() => ({ execute: vi.fn() }));
 vi.mock("../lib/db", () => ({ getDb: () => ({ execute }), defaultExecute: execute }));
@@ -60,6 +60,10 @@ describe("product details", () => {
 
   it("loads feature, release and parsed behavior evidence without an organization filter", async () => {
     execute.mockImplementation(async (sql: string = "") => {
+      if (sql.includes("GROUP BY c.release_id")) return [[{ releaseId: 6, n: 1, hasHighlight: 0 }]];
+      if (sql.includes("COUNT(*) AS n FROM changes")) return [[{ releaseId: 6, n: 1 }]];
+      if (sql.includes("COUNT(*) AS n FROM release_reviewed_items")) return [[{ releaseId: 6, n: 1 }]];
+      if (sql.includes("SUM(status = 'pending')")) return [[]];
       if (sql.includes("FROM products")) return [[product]];
       if (sql.includes("FROM repositories")) return [[{ provider: "github", owner: "gzhanlei", name: "codelphi", defaultBranch: "main" }]];
       if (sql.includes("FROM analysis_runs")) return [[{ status: "succeeded", errorMessage: null }]];
@@ -111,6 +115,10 @@ describe("product details", () => {
     const baseFeatures = [{ id: 15, versionId: 2, name: "登录", summary: "登录并保持会话", parentKey: null, source: "generated" }];
     const baseScenarios = [{ versionId: 2, featureId: 15, reference: "HP-1", context: "提交的任务不属于该产品", action: "查询任务详情", outcome: "返回 404", category: "error", source: "generated", evidence: [] }];
     execute.mockImplementation(async (sql: string = "") => {
+      if (sql.includes("GROUP BY c.release_id")) return [[]];
+      if (sql.includes("COUNT(*) AS n FROM changes")) return [[]];
+      if (sql.includes("COUNT(*) AS n FROM release_reviewed_items")) return [[]];
+      if (sql.includes("SUM(status = 'pending')")) return [[]];
       if (sql.includes("FROM products")) return [[product]];
       if (sql.includes("FROM repositories")) return [[{ provider: "github", owner: "gzhanlei", name: "codelphi", defaultBranch: "main" }]];
       if (sql.includes("FROM analysis_runs")) return [[{ status: "succeeded", errorMessage: null }]];
@@ -140,6 +148,10 @@ describe("product details", () => {
   it("decorates evidence with blob URLs when the analyzed revision is known", async () => {
     const sha = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0";
     execute.mockImplementation(async (sql: string = "") => {
+      if (sql.includes("GROUP BY c.release_id")) return [[{ releaseId: 6, n: 1, hasHighlight: 0 }]];
+      if (sql.includes("COUNT(*) AS n FROM changes")) return [[{ releaseId: 6, n: 1 }]];
+      if (sql.includes("COUNT(*) AS n FROM release_reviewed_items")) return [[]];
+      if (sql.includes("SUM(status = 'pending')")) return [[]];
       if (sql.includes("FROM products")) return [[product]];
       if (sql.includes("FROM repositories")) return [[{ provider: "github", owner: "gzhanlei", name: "codelphi", defaultBranch: "main" }]];
       if (sql.includes("FROM analysis_runs")) return [[{ status: "succeeded", errorMessage: null, afterSha: sha }]];
@@ -172,6 +184,10 @@ describe("product details", () => {
 
   it("projects before/after subjects to the rendered fields and drops nested scenarios", async () => {
     execute.mockImplementation(async (sql: string = "") => {
+      if (sql.includes("GROUP BY c.release_id")) return [[{ releaseId: 6, n: 2, hasHighlight: 0 }]];
+      if (sql.includes("COUNT(*) AS n FROM changes")) return [[]];
+      if (sql.includes("COUNT(*) AS n FROM release_reviewed_items")) return [[]];
+      if (sql.includes("SUM(status = 'pending')")) return [[]];
       if (sql.includes("FROM products")) return [[product]];
       if (sql.includes("FROM repositories")) return [[{ provider: "github", owner: "gzhanlei", name: "codelphi", defaultBranch: "main" }]];
       if (sql.includes("FROM analysis_runs")) return [[{ status: "succeeded", errorMessage: null }]];
@@ -357,21 +373,37 @@ describe("product detail view profiles", () => {
     }
   });
 
-  it("release pages include only their own regression tasks", async () => {
-    execute.mockImplementation(async (sql: string = "") => {
+  it("release pages ship stats only; detail loads rows for the requested release", async () => {
+    const specChange = { id: 8, releaseId: 6, kind: "modified", entityType: "scenario", featureName: "Login", scenarioReference: "HP-1", summary: "Changed", highlight_type: null, beforeJson: "{\"reference\":\"HP-1\",\"context\":\"c\",\"action\":\"a\",\"outcome\":\"o\"}", afterJson: "{\"reference\":\"HP-1\",\"context\":\"c2\",\"action\":\"a2\",\"outcome\":\"o2\"}" };
+    execute.mockImplementation(async (sql: string = "", params: unknown[] = []) => {
+      if (sql.includes("GROUP BY c.release_id")) return [[{ releaseId: 6, n: 1, hasHighlight: 0 }]];
+      if (sql.includes("COUNT(*) AS n FROM changes")) return [[]];
+      if (sql.includes("COUNT(*) AS n FROM release_reviewed_items")) return [[]];
+      if (sql.includes("SUM(status = 'pending')")) return [[{ releaseId: 6, total: 1, pending: 1, failed: 0 }]];
       if (sql.includes("FROM products")) return [[product]];
       if (sql.includes("FROM repositories")) return [[{ provider: "github", owner: "gzhanlei", name: "codelphi", defaultBranch: "main" }]];
       if (sql.includes("FROM analysis_runs")) return [[{ status: "succeeded", errorMessage: null }]];
-      if (sql.includes("FROM releases")) return [[{ id: 6, title: "v1", summary: "Release", sha: "abc", url: "https://github.com/commit/abc", committedAt: new Date("2026-11-01T00:00:00Z"), specVersionId: 3 }]];
+      if (sql.includes("FROM releases")) return [params[1] === 999 ? [] : [{ id: 6, title: "v1", summary: "Release", sha: "abc", url: "https://github.com/commit/abc", committedAt: new Date("2026-11-01T00:00:00Z"), specVersionId: 3 }]];
       if (sql.includes("COALESCE(ss.reference")) return [[{ taskId: 9, releaseId: 6, status: "pending", checkedBy: null, checkedAt: null, skipReason: null, failureNote: null, specScenarioId: 501, specChangeId: null, reference: "HP-1", featureName: "Login", scenarioContext: null, scenarioAction: null, primaryChangeId: 8 }]];
+      if (sql.includes("FROM spec_changes")) return [[specChange]];
       return [[]];
     });
 
+    // 分页：只发布行 + 行级统计，明细为空（懒加载契约）
     const page = await loadReleasePage("radar", 7, 0, 10);
+    expect(page?.changes).toEqual([]);
+    expect(page?.behaviorChanges).toEqual([]);
+    expect(page?.foldedChanges).toEqual([]);
+    expect(page?.regressionTasks).toEqual([]);
+    expect(page?.releases[0].stats).toMatchObject({ behaviorCount: 1, notesCount: 0, hasRegressionTasks: true, regressionPending: 1 });
 
-    expect(page?.regressionTasks).toEqual([expect.objectContaining({ taskId: 9, releaseId: 6, reference: "HP-1" })]);
-    const taskQuery = execute.mock.calls.find(([sql]) => String(sql).includes("COALESCE(ss.reference"));
-    expect(String(taskQuery?.[0])).toContain("r.id IN (?)");
-    expect(taskQuery?.[1]).toEqual([4, 6]);
+    // 单发布明细：列表/回归任务按发布全量下发
+    const detail = await loadReleaseDetail("radar", 7, 6);
+    expect(detail?.releases[0].id).toBe(6);
+    expect(detail?.behaviorChanges).toHaveLength(1);
+    expect(detail?.behaviorChanges[0].before).toEqual({ reference: "HP-1", context: "c", action: "a", outcome: "o" });
+    expect(detail?.regressionTasks).toEqual([expect.objectContaining({ taskId: 9, releaseId: 6, reference: "HP-1" })]);
+    // 明细接口校验发布归属：不存在的产品/发布返回 null
+    await expect(loadReleaseDetail("radar", 7, 999)).resolves.toBeNull();
   });
 });

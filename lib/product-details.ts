@@ -14,7 +14,7 @@ import type { VersionIdentities } from "./spec-identity";
 import { loadVersionIdentityMaps } from "./spec-identity-store";
 import { loadCoverageReceipt, type CoverageReceiptRow } from "./analysis-coverage";
 import { loadCompletenessLedgerBySpecVersion } from "./completeness-ledger";
-import type { BehaviorChangeRow, ChangeRow, FeatureRow, FoldedBehaviorChangeRow, ReleaseRow, ScenarioRow } from "./types";
+import type { BehaviorChangeRow, ChangeRow, FeatureRow, FoldedBehaviorChangeRow, ReleaseRow, ReleaseStats, ScenarioRow } from "./types";
 import { clientProvenanceOf } from "./version-provenance";
 
 /** 发布清单连同每一版的来源信息：只有客户端分析的版本带 provenance_json，托管分析的版本是空的。 */
@@ -134,6 +134,52 @@ async function loadBehaviorChanges(releaseIds: number[]) {
     before: parseJsonValue(row.beforeJson),
     after: parseJsonValue(row.afterJson),
   }));
+}
+
+/** 发布行级聚合（懒加载：折叠卡也要显示计数与筛选归属，明细行不在载荷里）。
+ *  口径与按已加载条目推导完全一致：hasHighlight = Boolean(highlightType)（非空字符串），
+ *  foldedCount 来自 loadFoldedChanges 的现算行——折叠机制本来就为计数在跑。 */
+async function loadReleaseStats(releaseIds: number[], foldedCounts: Map<number, number>): Promise<Map<number, ReleaseStats>> {
+  const stats = new Map<number, ReleaseStats>();
+  if (releaseIds.length === 0) return stats;
+  const execute = getDb().execute.bind(getDb());
+  const placeholders = releaseIds.map(() => "?").join(",");
+  const [behaviorRows, notesRows, reviewedRows, regressionRows] = await Promise.all([
+    execute(
+      `SELECT c.release_id AS releaseId, COUNT(*) AS n, MAX(c.highlight_type IS NOT NULL AND c.highlight_type <> '') AS hasHighlight
+       FROM spec_changes c JOIN releases r ON r.spec_version_id = c.spec_version_id
+       WHERE r.id IN (${placeholders}) AND c.wording_only = 0 GROUP BY c.release_id`,
+      releaseIds,
+    ),
+    execute(`SELECT release_id AS releaseId, COUNT(*) AS n FROM changes WHERE release_id IN (${placeholders}) GROUP BY release_id`, releaseIds),
+    execute(`SELECT release_id AS releaseId, COUNT(*) AS n FROM release_reviewed_items WHERE release_id IN (${placeholders}) GROUP BY release_id`, releaseIds),
+    execute(
+      `SELECT release_id AS releaseId, COUNT(*) AS total, SUM(status = 'pending') AS pending, SUM(status = 'failed') AS failed
+       FROM regression_tasks WHERE release_id IN (${placeholders}) GROUP BY release_id`,
+      releaseIds,
+    ),
+  ]);
+  const behaviorByRelease = new Map((behaviorRows[0] as Array<{ releaseId: number; n: number; hasHighlight: number }>).map((row) => [Number(row.releaseId), row]));
+  const notesByRelease = new Map<number, number>();
+  for (const rows of [notesRows[0], reviewedRows[0]] as Array<Array<{ releaseId: number; n: number }>>) {
+    for (const row of rows) notesByRelease.set(Number(row.releaseId), (notesByRelease.get(Number(row.releaseId)) ?? 0) + Number(row.n));
+  }
+  const regressionByRelease = new Map((regressionRows[0] as Array<{ releaseId: number; total: number; pending: number; failed: number }>).map((row) => [Number(row.releaseId), row]));
+  for (const id of releaseIds) {
+    const behavior = behaviorByRelease.get(id);
+    const regression = regressionByRelease.get(id);
+    stats.set(id, {
+      behaviorCount: Number(behavior?.n ?? 0),
+      notesCount: notesByRelease.get(id) ?? 0,
+      foldedCount: foldedCounts.get(id) ?? 0,
+      hasHighlight: Boolean(Number(behavior?.hasHighlight ?? 0)),
+      hasRegressionTasks: Number(regression?.total ?? 0) > 0,
+      regressionTotal: Number(regression?.total ?? 0),
+      regressionPending: Number(regression?.pending ?? 0),
+      regressionFailed: Number(regression?.failed ?? 0),
+    });
+  }
+  return stats;
 }
 
 /** 折叠差异的展示摘要（发布变化视图的审计说明）。 */
@@ -308,9 +354,17 @@ export async function getProductDetails(slug: string, organizationId?: number, o
   const releaseTotal = Number((countRows[0] as Array<{ total: number }>)[0]?.total ?? 0);
   const loadReleaseOnlyData = view === undefined || view === "changes";
   const overviewFamily = view === "overview" || view === "map";
-  // 总览族视图的明细只取最新发布；历史 quiet 判定另取轻量 release-id 集合。
-  const behaviorReleaseIds = view === "overview" && releases.length > 0 ? [releases[0].id] : releases.map((release) => release.id);
-  const regressionReleaseIds = view === undefined ? undefined : releases.map((release) => release.id);
+  // 懒加载（changes 族视图）：明细只随默认展开的最新发布下发；其余发布折叠态按行级统计渲染，
+  // 展开时经 release=<id> 接口按发布拉取。总览/地图的装载范围不变；折叠差异仍全量现算——
+  // 它是折叠计数的唯一来源，行本身只随最新发布下发。
+  const detailReleases = loadReleaseOnlyData && releases.length > 0 ? [releases[0]] : [];
+  const detailReleaseIds = detailReleases.map((release) => release.id);
+  const behaviorReleaseIds = overviewFamily
+    ? (view === "overview" && releases.length > 0 ? [releases[0].id] : releases.map((release) => release.id))
+    : detailReleaseIds;
+  const regressionReleaseIds = overviewFamily
+    ? (view === "overview" && releases.length > 0 ? [releases[0].id] : releases.map((release) => release.id))
+    : detailReleaseIds;
   // overview 只保留 journeys 引用的完整场景；map 的连线和计数仍需要全量场景。
   const lightScenarios = view === "overview";
   let scenarioCountByFeature: Record<number, number> = {};
@@ -381,13 +435,17 @@ export async function getProductDetails(slug: string, organizationId?: number, o
       return refRows as ScenarioRow[];
     })() : timed("loadScenarios 全量", () => loadScenarios(features)),
     lightScenarios ? loadFocusScenarios(features, manualFeatureIds) : Promise.resolve(undefined),
-    view === "spec" ? Promise.resolve([]) : timed("loadChanges", () => loadChanges(releases)),
-    loadReleaseOnlyData ? timed("loadReviewedChanges", () => loadReviewedChanges(releases)) : Promise.resolve([]),
+    view === "spec" ? Promise.resolve([]) : timed("loadChanges", () => loadChanges(loadReleaseOnlyData ? detailReleases : releases)),
+    loadReleaseOnlyData ? timed("loadReviewedChanges", () => loadReviewedChanges(detailReleases)) : Promise.resolve([]),
     timed("loadBehaviorChanges", () => loadBehaviorChanges(behaviorReleaseIds)),
     view === "overview" ? loadBehavioralReleaseIds(releases.map((release) => release.id)) : Promise.resolve(undefined),
     view === "spec" ? Promise.resolve([]) : timed("loadRegressionTasks", () => loadRegressionTasks(product.id, defaultExecute, overviewFamily && latestRelease ? [latestRelease.id] : regressionReleaseIds)),
     loadReleaseOnlyData ? timed("loadFoldedChanges", () => loadFoldedChanges(releases)) : Promise.resolve([]),
   ]);
+  // 折叠计数从现算行取（行只随最新发布下发，计数仍覆盖全部已加载发布）
+  const foldedCountByRelease = new Map<number, number>();
+  for (const row of foldedChanges) foldedCountByRelease.set(row.releaseId, (foldedCountByRelease.get(row.releaseId) ?? 0) + 1);
+  const releaseStats = loadReleaseOnlyData ? await loadReleaseStats(releases.map((release) => release.id), foldedCountByRelease) : undefined;
   // B1 覆盖披露：最新发布对应的覆盖率回执（migration 054 之前的历史版本无回执，为 null）。
   // BM-10 沿用版本不落自有回执 → 沿版本链向上取最近有效回执（沿用版本的覆盖面 = 被沿用版本的
   // 覆盖面）；合成零回执（implFilesTotal = 0）同样视为无、跳过。
@@ -450,14 +508,14 @@ export async function getProductDetails(slug: string, organizationId?: number, o
     featureFlowErrors,
     scenarios: scenarios.map((scenario) => ({ ...scenario, evidence: decorateEvidence(scenario.evidence, source) })),
     focusScenarios: focusScenarios?.map((scenario) => ({ ...scenario, evidence: decorateEvidence(scenario.evidence, source) })),
-    releases,
+    releases: releases.map((release) => ({ ...release, stats: releaseStats?.get(release.id) })),
     releaseTotal,
     changes: changes.map((change) => ({ ...change, evidence: decorateEvidence(change.evidence, source) })),
     reviewedChanges: reviewedChanges.map((change) => ({ ...change, evidence: decorateEvidence(change.evidence, source) })),
     behaviorChanges: annotateSuspectedRenames(behaviorChanges.map((change) => ({ ...change, before: decorateSubject(projectSubject(change.before), source), after: decorateSubject(projectSubject(change.after), source) }))),
     behavioralReleaseIds,
     regressionTasks,
-    foldedChanges: foldedChanges.map((change) => ({ ...change, before: decorateSubject(projectSubject(change.before), source), after: decorateSubject(projectSubject(change.after), source) })),
+    foldedChanges: foldedChanges.filter((change) => change.releaseId === releases[0]?.id).map((change) => ({ ...change, before: decorateSubject(projectSubject(change.before), source), after: decorateSubject(projectSubject(change.after), source) })),
     coverage,
     completeness,
     scenarioStats: lightScenarios ? { total: scenarioTotal, manual: scenarioManual, countByFeature: scenarioCountByFeature } : undefined,
@@ -467,8 +525,9 @@ export async function getProductDetails(slug: string, organizationId?: number, o
 }
 
 /**
- * 发布变化列表的分页读取：「加载更多」按 offset 取下一页，返回值与首屏同构
- * （证据 blob URL、疑似改名装饰均在服务端完成）。产品不存在时返回 null。
+ * 发布变化列表的分页读取：「加载更多」按 offset 取下一页。懒加载下本接口只发布行 + 行级统计，
+ * 明细由 release=<id> 接口按发布拉取；折叠差异仍现算（折叠计数的唯一来源）。
+ * （证据 blob URL、疑似改名装饰均在服务端完成。）产品不存在时返回 null。
  */
 export async function loadReleasePage(slug: string, organizationId: number | undefined, offset: number, limit: number): Promise<ReleasePagePayload | null> {
   const db = getDb();
@@ -481,24 +540,58 @@ export async function loadReleasePage(slug: string, organizationId: number | und
   const product = (products as Array<{ id: number }>)[0];
   if (!product) return null;
 
-  const [repositories] = await db.execute("SELECT owner, name FROM repositories WHERE product_id = ?", [product.id]);
-  const [runs] = await db.execute(
-    `SELECT r.after_sha AS afterSha FROM analysis_runs r
-     JOIN repositories repo ON repo.id = r.repository_id WHERE repo.product_id = ? ORDER BY r.created_at DESC LIMIT 1`,
-    [product.id],
-  );
   const [releaseRows, countRows] = await Promise.all([
     db.execute(`${RELEASE_SELECT} ${RELEASE_FROM} ORDER BY r.committed_at DESC LIMIT ? OFFSET ?`, [product.id, limit, offset]),
     db.execute("SELECT COUNT(*) AS total FROM releases WHERE product_id = ?", [product.id]),
   ]);
   const releases = releaseRowsOf(releaseRows[0]);
   const total = Number((countRows[0] as Array<{ total: number }>)[0]?.total ?? 0);
+  // 折叠差异仍为计数现算（缓存在 foldedByRelease），行本身不外发。
+  const foldedChanges = await loadFoldedChanges(releases);
+  const foldedCountByRelease = new Map<number, number>();
+  for (const row of foldedChanges) foldedCountByRelease.set(row.releaseId, (foldedCountByRelease.get(row.releaseId) ?? 0) + 1);
+  const releaseStats = await loadReleaseStats(releases.map((release) => release.id), foldedCountByRelease);
+
+  return {
+    total,
+    releases: releases.map((release) => ({ ...release, stats: releaseStats.get(release.id) })),
+    changes: [],
+    reviewedChanges: [],
+    behaviorChanges: [],
+    foldedChanges: [],
+    regressionTasks: [],
+  };
+}
+
+/** 单发布明细（changes 页懒加载的取数接口）：列表、折叠差异、回归任务按发布全量下发。产品或发布不存在时返回 null。 */
+export async function loadReleaseDetail(slug: string, organizationId: number | undefined, releaseId: number): Promise<ReleasePagePayload | null> {
+  const db = getDb();
+  const [products] = await db.execute(
+    organizationId === undefined
+      ? "SELECT id FROM products WHERE slug = ?"
+      : "SELECT id FROM products WHERE slug = ? AND organization_id = ?",
+    organizationId === undefined ? [slug] : [slug, organizationId],
+  );
+  const product = (products as Array<{ id: number }>)[0];
+  if (!product) return null;
+
+  const [repositories] = await db.execute("SELECT provider, owner, name, default_branch AS defaultBranch FROM repositories WHERE product_id = ?", [product.id]);
+  const [runs] = await db.execute(
+    `SELECT r.after_sha AS afterSha FROM analysis_runs r
+     JOIN repositories repo ON repo.id = r.repository_id WHERE repo.product_id = ? ORDER BY r.created_at DESC LIMIT 1`,
+    [product.id],
+  );
+  const releaseResult = await db.execute(`${RELEASE_SELECT} ${RELEASE_FROM} AND r.id = ?`, [product.id, releaseId]);
+  const releases = releaseRowsOf(releaseResult[0]);
+  const release = releases[0];
+  if (!release) return null;
+
   const [changes, reviewedChanges, behaviorChanges, foldedChanges, regressionTasks] = await Promise.all([
-    loadChanges(releases),
-    timed("loadReviewedChanges", () => loadReviewedChanges(releases)),
-    timed("loadBehaviorChanges", () => loadBehaviorChanges(releases.map((release) => release.id))),
-    loadFoldedChanges(releases),
-    loadRegressionTasks(product.id, defaultExecute, releases.map((release) => release.id)),
+    loadChanges([release]),
+    timed("loadReviewedChanges", () => loadReviewedChanges([release])),
+    timed("loadBehaviorChanges", () => loadBehaviorChanges([release.id])),
+    loadFoldedChanges([release]),
+    loadRegressionTasks(product.id, defaultExecute, [release.id]),
   ]);
 
   const repository = (repositories as Array<{ owner: string; name: string }>)[0];
@@ -506,8 +599,8 @@ export async function loadReleasePage(slug: string, organizationId: number | und
   const source: EvidenceSource | undefined = repository && afterSha ? { owner: repository.owner, name: repository.name, revision: afterSha } : undefined;
 
   return {
-    total,
-    releases,
+    total: 1,
+    releases: [release],
     changes: changes.map((change) => ({ ...change, evidence: decorateEvidence(change.evidence, source) })),
     reviewedChanges: reviewedChanges.map((change) => ({ ...change, evidence: decorateEvidence(change.evidence, source) })),
     behaviorChanges: annotateSuspectedRenames(behaviorChanges.map((change) => ({ ...change, before: decorateSubject(projectSubject(change.before), source), after: decorateSubject(projectSubject(change.after), source) }))),

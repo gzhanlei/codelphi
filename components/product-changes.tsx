@@ -1,17 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReleaseCard } from "./release-card";
-import { loadMoreReleases } from "@/lib/release-client";
+import { loadMoreReleases, loadReleaseDetail } from "@/lib/release-client";
 import type { ReleasePagePayload } from "@/lib/release-client";
 import { loadReleaseDeepLink } from "@/lib/release-deep-link";
 import type { RegressionTaskView } from "@/lib/regression-task-view";
 import { errorMessage } from "@/lib/error-message";
 import { pick, type UiLocale } from "@/lib/ui-locale";
-import { PRODUCT_CHANGES as L } from "@/lib/ui-strings/product";
+import { PRODUCT_CHANGES as L, RELEASE_CARD } from "@/lib/ui-strings/product";
 import {
   appendReleasePage,
   forceAllForReleaseHash,
+  mergeReleaseDetail,
   projectReleaseChanges,
   RELEASE_CHANGE_VIEW,
   type ReleaseChangeCollection,
@@ -84,6 +85,11 @@ export function ProductChanges({ slug, releases: initialReleases, changes: initi
     foldedChanges: initialFoldedChanges,
     regressionTasks: initialRegressionTasks,
   }));
+  // 懒加载：首屏只随默认展开的最新发布带明细（服务端已下发），其余发布展开时按发布拉取。
+  const [loadedDetails, setLoadedDetails] = useState<Set<number>>(() => new Set(initialReleases.slice(0, 1).map((release) => release.id)));
+  const [detailLoading, setDetailLoading] = useState<Set<number>>(() => new Set());
+  const [detailErrors, setDetailErrors] = useState<Record<number, string>>({});
+  const inFlight = useRef(new Set<number>());
   const [filter, setFilter] = useState<ReleaseChangeFilter>("highlights");
   const [deepLinkHash, setDeepLinkHash] = useState("");
   const [deepLinkMissing, setDeepLinkMissing] = useState(false);
@@ -94,6 +100,28 @@ export function ProductChanges({ slug, releases: initialReleases, changes: initi
   const [error, setError] = useState("");
   const projection = useMemo(() => projectReleaseChanges(data, filter), [data, filter]);
   const hasMore = data.releases.length < releaseTotal;
+
+  const ensureDetail = useCallback(async (releaseId: number) => {
+    // 已加载/在途直接跳过；失败后允许重新触发展开重试。
+    if (loadedDetails.has(releaseId) || inFlight.current.has(releaseId)) return;
+    inFlight.current.add(releaseId);
+    setDetailLoading((current) => new Set(current).add(releaseId));
+    setDetailErrors((current) => ({ ...current, [releaseId]: "" }));
+    try {
+      const detail = await loadReleaseDetail(slug, releaseId);
+      setData((current) => mergeReleaseDetail(current, detail));
+      setLoadedDetails((current) => new Set(current).add(releaseId));
+    } catch (cause: unknown) {
+      setDetailErrors((current) => ({ ...current, [releaseId]: errorMessage(cause, pick(locale, RELEASE_CARD.loadDetailError)) }));
+    } finally {
+      inFlight.current.delete(releaseId);
+      setDetailLoading((current) => {
+        const next = new Set(current);
+        next.delete(releaseId);
+        return next;
+      });
+    }
+  }, [slug, locale, loadedDetails]);
 
   useEffect(() => {
     let active = true;
@@ -176,6 +204,10 @@ export function ProductChanges({ slug, releases: initialReleases, changes: initi
         canEdit={canEdit}
         defaultOpen={index === 0}
         deepLinkHash={deepLinkHash}
+        detailLoaded={loadedDetails.has(release.id)}
+        detailLoading={detailLoading.has(release.id)}
+        detailError={detailErrors[release.id] ?? ""}
+        onExpand={() => void ensureDetail(release.id)}
         locale={locale}
         key={release.id}
       />)}

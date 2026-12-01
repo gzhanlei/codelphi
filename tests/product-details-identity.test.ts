@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { loadReleasePage, __clearFoldedCacheForTests } from "../lib/product-details";
+import { loadReleaseDetail, loadReleasePage, __clearFoldedCacheForTests } from "../lib/product-details";
 
 const { execute, diffSpy } = vi.hoisted(() => ({ execute: vi.fn(), diffSpy: vi.fn() }));
 vi.mock("../lib/db", () => ({ getDb: () => ({ execute }), defaultExecute: execute }));
@@ -59,17 +59,20 @@ describe("release page recompute with identities", () => {
 
     const page = await loadReleasePage("radar", 7, 0, 10);
 
-    expect(page?.foldedChanges).toEqual([expect.objectContaining({ entityType: "scenario", featureName: "新名字", scenarioReference: "HP-1", reason: "wording" })]);
+    // 分页只发布行级统计（懒加载）：折叠行本身走单发布明细接口
+    expect(page?.releases[0].stats).toMatchObject({ foldedCount: 1 });
+    const detail = await loadReleaseDetail("radar", 7, (page?.releases[0].id ?? 0));
+    expect(detail?.foldedChanges).toEqual([expect.objectContaining({ entityType: "scenario", featureName: "新名字", scenarioReference: "HP-1", reason: "wording" })]);
   });
 
   it("recomputes a cached release when its identity inputs change", async () => {
     execute.mockImplementation(answer(true));
     const before = await loadReleasePage("radar", 7, 0, 10);
-    expect(before?.foldedChanges).toHaveLength(1);
+    expect(before?.releases[0].stats).toMatchObject({ foldedCount: 1 });
 
     execute.mockImplementation(answer(false));
     const after = await loadReleasePage("radar", 7, 0, 10);
-    expect(after?.foldedChanges).toEqual([]);
+    expect(after?.releases[0].stats).toMatchObject({ foldedCount: 0 });
   });
 
   it("falls back to name keys when the versions carry no identities, so the row is not folded", async () => {
@@ -78,7 +81,7 @@ describe("release page recompute with identities", () => {
     const page = await loadReleasePage("radar", 7, 0, 10);
 
     // 只看名称键，这是一个功能被移除、另一个被新增：中间那个场景的措辞变化无从谈起。
-    expect(page?.foldedChanges).toEqual([]);
+    expect(page?.releases[0].stats).toMatchObject({ foldedCount: 0 });
     const call = diffSpy.mock.calls.find(([, after]) => (after as Array<{ name: string }>).some((feature) => feature.name === "新名字"));
     expect(call?.[2]).toMatchObject({ identities: { before: new Map(), after: new Map() } });
   });

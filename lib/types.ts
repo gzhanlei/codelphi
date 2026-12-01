@@ -79,6 +79,24 @@ export interface ReleaseRow {
   specVersionId: number | null;
   /** 这一版是客户端分析出来的才有；托管分析的版本没有（来源信息为空就是托管）。 */
   provenance?: VersionProvenanceBadge | null;
+  /** 发布行级聚合（changes 页懒加载：折叠卡也要显示计数与筛选归属，SQL 聚合得出，随发布行一起下发）。 */
+  stats?: ReleaseStats;
+}
+
+/** 发布明细懒加载后，折叠态仍需展示的计数与筛选标志；语义与按已加载条目推导完全一致。 */
+export interface ReleaseStats {
+  /** spec_changes（wording_only=0）条数 = 折叠摘要里的「行为变化 N 条」。 */
+  behaviorCount: number;
+  /** changes + release_reviewed_items 条数 = 折叠摘要里的「变更说明 M 条」。 */
+  notesCount: number;
+  /** 等价折叠差异条数（folded 机制现算，页面上「另有 N 条仅措辞」）。 */
+  foldedCount: number;
+  /** 存在 highlight_type 非空的条目 = 「精选变化」筛选的归属标志。 */
+  hasHighlight: boolean;
+  hasRegressionTasks: boolean;
+  regressionTotal: number;
+  regressionPending: number;
+  regressionFailed: number;
 }
 
 export interface BehaviorChangeRow {
