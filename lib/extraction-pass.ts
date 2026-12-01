@@ -102,6 +102,8 @@ export async function extractPassWithRetry(options: ExtractPassOptions): Promise
 export interface TruncationRecoveryOptions extends Omit<ExtractPassOptions, "sources" | "allowSet" | "label"> {
   partition: AnalysisPartition;
   label: string;
+  /** 最大二分深度，默认 3（最多 8 个叶子分区）。 */
+  maxDepth?: number;
 }
 
 function splitPartition(partition: AnalysisPartition): [AnalysisPartition, AnalysisPartition] {
@@ -129,8 +131,8 @@ function splitPartition(partition: AnalysisPartition): [AnalysisPartition, Analy
 }
 
 /**
- * 单次提取的输出截断恢复：只允许把已加载源文件二分一次。
- * 普通成功与非截断重试完全复用 extractPassWithRetry；半区再次截断则原样失败，避免连续烧模型调用。
+ * 单次提取的输出截断恢复：按内容体积递归二分，默认最多 8 个叶子分区。
+ * 普通成功与非截断重试完全复用 extractPassWithRetry；达到深度上限或只剩一个源文件时原样失败。
  */
 export async function extractPassWithTruncationRecovery(options: TruncationRecoveryOptions): Promise<{
   chunks: ExtractionChunk[];
@@ -147,24 +149,32 @@ export async function extractPassWithTruncationRecovery(options: TruncationRecov
       onRetry: options.onRetry,
     });
 
-  try {
-    const extracted = await extract(options.partition, options.context, options.label);
-    return { chunks: [{ result: extracted.result }], passes: [extracted.pass] };
-  } catch (error) {
-    if (!AiOutputTruncatedError.isInstance(error) || options.partition.sources.length < 2) throw error;
-    const [left, right] = splitPartition(options.partition);
-    console.warn("[analysis] extraction truncated; splitting single pass once", {
-      label: options.label,
-      leftFiles: left.sources.length,
-      rightFiles: right.sources.length,
-    });
-    const leftResult = await extract(left, { ...(options.context ?? {}), partition: { index: 1, total: 2 } }, `${options.label}/split-1`);
-    const leftFeatureNames = leftResult.result.features.map((feature) => feature.name);
-    const previousFeatureNames = [...new Set([...(options.context?.previousFeatureNames ?? []), ...leftFeatureNames])];
-    const rightResult = await extract(right, { ...(options.context ?? {}), previousFeatureNames, partition: { index: 2, total: 2 } }, `${options.label}/split-2`);
-    return {
-      chunks: [{ result: leftResult.result }, { result: rightResult.result }],
-      passes: [leftResult.pass, rightResult.pass],
-    };
-  }
+  const recover = async (partition: AnalysisPartition, context: TruncationRecoveryOptions["context"], label: string, depth: number): Promise<{
+    chunks: ExtractionChunk[];
+    passes: Array<Awaited<ReturnType<typeof extractPassWithRetry>>["pass"]>;
+  }> => {
+    try {
+      const extracted = await extract(partition, context, label);
+      return { chunks: [{ result: extracted.result }], passes: [extracted.pass] };
+    } catch (error) {
+      if (!AiOutputTruncatedError.isInstance(error) || partition.sources.length < 2 || depth >= (options.maxDepth ?? 3)) throw error;
+      const [left, right] = splitPartition(partition);
+      console.warn("[analysis] extraction truncated; splitting pass", {
+        label,
+        depth,
+        leftFiles: left.sources.length,
+        rightFiles: right.sources.length,
+      });
+      const leftResult = await recover(left, { ...(context ?? {}), partition: { index: 1, total: 2 } }, `${label}/split-1`, depth + 1);
+      const leftFeatureNames = leftResult.chunks.flatMap((chunk) => chunk.result.features.map((feature) => feature.name));
+      const previousFeatureNames = [...new Set([...(context?.previousFeatureNames ?? []), ...leftFeatureNames])];
+      const rightResult = await recover(right, { ...(context ?? {}), previousFeatureNames, partition: { index: 2, total: 2 } }, `${label}/split-2`, depth + 1);
+      return {
+        chunks: [...leftResult.chunks, ...rightResult.chunks],
+        passes: [...leftResult.passes, ...rightResult.passes],
+      };
+    }
+  };
+
+  return recover(options.partition, options.context, options.label, 0);
 }
