@@ -32,7 +32,7 @@ import { enumerateBehavioralChunks } from "./behavioral-enumeration";
 import { detectOutcomeConflicts } from "./spec-consistency";
 import { syncFeatureFlowsForVersion } from "./feature-flow-service";
 import { deriveBehavioralEnumeration, deriveEvidenceIntegrity, deriveExtractionCompletion, deriveMergeIntegrity, deriveSourceCoverage, deriveVerification, deriveOverallState, saveCompletenessLedger } from "./completeness-ledger";
-import { evidenceAllowSet, extractPassWithRetry } from "./extraction-pass";
+import { evidenceAllowSet, extractPassWithRetry, extractPassWithTruncationRecovery } from "./extraction-pass";
 import type { EvidenceSanitizeSummary } from "./completeness-ledger";
 export { sanitizeEvidence } from "./extraction-pass";
 import type { SpecFeature } from "./spec-diff";
@@ -670,8 +670,8 @@ async function runAnalysisBody(run: RunContext) {
   if (partitions.length === 1) {
     const single = partitions[0];
     singleWindowSources = single.sources;
-    const extracted = await extractPassWithRetry({
-      sources: single.sources,
+    const recovered = await extractPassWithTruncationRecovery({
+      partition: single,
       change: window.change,
       context: {
         previousFeatureNames,
@@ -680,13 +680,12 @@ async function runAnalysisBody(run: RunContext) {
         outputLanguage: run.outputLanguage,
         billing: { runId: run.id, accountId: run.accountId ?? null, chargeComponent: "main" },
       },
-      allowSet: evidenceAllowSet(single, window.change),
       label: `single/${run.id}`,
     });
-    result = extracted.result;
-    passInfos.push(extracted.pass);
+    result = recovered.chunks.length === 1 ? recovered.chunks[0].result : mergeChunkResults(recovered.chunks, (stats) => { mergeStats = stats; });
+    passInfos.push(...recovered.passes);
     for (const feature of result.features) knownFeatureNames.add(feature.name);
-    chunks.push({ result });
+    chunks.push(...recovered.chunks);
   } else {
     for (const [index, partition] of partitions.entries()) {
       const extracted = await extractPassWithRetry({

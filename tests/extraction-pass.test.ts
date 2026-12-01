@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AnalysisResult, analyzeWithAI } from "../lib/ai";
+import { AiOutputTruncatedError } from "../lib/ai";
 import type { AnalysisPartition } from "../lib/remote-analysis";
-import { evidenceAllowSet, extractPassWithRetry, sanitizeEvidence } from "../lib/extraction-pass";
+import { mergeChunkResults } from "../lib/extraction-merge";
+import { evidenceAllowSet, extractPassWithRetry, extractPassWithTruncationRecovery, sanitizeEvidence } from "../lib/extraction-pass";
 
 const result: AnalysisResult = {
   product: { description: "Test product", evidence: [{ path: "lib/feature.ts", startLine: 1 }] },
@@ -81,5 +83,96 @@ describe("shared extraction pass", () => {
       analyze,
     })).rejects.toThrow("gateway unavailable");
     expect(analyze).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("single-pass truncation recovery", () => {
+  const twoSourcePartition = {
+    slice: { files: [{ path: "lib/a.ts" }, { path: "lib/b.ts" }] },
+    sources: [{ path: "lib/a.ts", content: "1: a" }, { path: "lib/b.ts", content: "1: b" }],
+  } as AnalysisPartition;
+
+  function featureResult(name: string, path: string): AnalysisResult {
+    return {
+      product: { description: "Test product", evidence: [{ path }] },
+      release: { title: "Snapshot", summary: "Snapshot" },
+      changes: [],
+      features: [{ name, summary: name, scenarios: [{ reference: "HP-1", context: "User", action: "Uses it", outcome: "Works", category: "happy", evidence: [{ path }] }] }],
+    };
+  }
+
+  it("keeps the ordinary single pass to one call and one chunk", async () => {
+    const analyze = vi.fn<typeof analyzeWithAI>().mockResolvedValue(featureResult("Auth", "lib/a.ts"));
+    const context = { previousFeatureNames: ["Before"] };
+    const recovered = await extractPassWithTruncationRecovery({ partition: twoSourcePartition, change, context, label: "single/8", analyze });
+
+    expect(analyze).toHaveBeenCalledOnce();
+    expect(analyze.mock.calls[0][0]).toBe(twoSourcePartition.sources);
+    expect(analyze.mock.calls[0][2]).toBe(context);
+    expect(recovered.chunks).toHaveLength(1);
+    expect(recovered.passes).toHaveLength(1);
+  });
+
+  it("splits once after truncation and preserves feature continuity and evidence", async () => {
+    const analyze = vi.fn<typeof analyzeWithAI>()
+      .mockRejectedValueOnce(new AiOutputTruncatedError())
+      .mockResolvedValueOnce(featureResult("Auth", "lib/a.ts"))
+      .mockResolvedValueOnce(featureResult("Exports", "lib/b.ts"));
+    const recovered = await extractPassWithTruncationRecovery({
+      partition: twoSourcePartition,
+      change,
+      context: { previousFeatureNames: ["Before"] },
+      label: "single/8",
+      analyze,
+    });
+
+    expect(analyze).toHaveBeenCalledTimes(3);
+    expect(analyze.mock.calls[0][2]?.partition).toBeUndefined();
+    expect(analyze.mock.calls[1][2]?.partition).toEqual({ index: 1, total: 2 });
+    expect(analyze.mock.calls[2][2]?.partition).toEqual({ index: 2, total: 2 });
+    expect(analyze.mock.calls[2][2]?.previousFeatureNames).toEqual(expect.arrayContaining(["Before", "Auth"]));
+    expect(mergeChunkResults(recovered.chunks).features.map((feature) => feature.name)).toEqual(["Auth", "Exports"]);
+    expect(recovered.chunks[1].result.features[0].scenarios[0].evidence).toEqual([{ path: "lib/b.ts" }]);
+    expect(recovered.passes).toHaveLength(2);
+  });
+
+  it("does not retry a truncated half or keep splitting a single source file", async () => {
+    const splitFailure = vi.fn<typeof analyzeWithAI>().mockRejectedValue(new AiOutputTruncatedError());
+    await expect(extractPassWithTruncationRecovery({
+      partition: twoSourcePartition,
+      change,
+      context: {},
+      label: "single/8",
+      analyze: splitFailure,
+    })).rejects.toBeInstanceOf(AiOutputTruncatedError);
+    expect(splitFailure).toHaveBeenCalledTimes(2);
+
+    const singleFailure = vi.fn<typeof analyzeWithAI>().mockRejectedValue(new AiOutputTruncatedError());
+    await expect(extractPassWithTruncationRecovery({
+      partition,
+      change,
+      context: {},
+      label: "single/8",
+      analyze: singleFailure,
+    })).rejects.toBeInstanceOf(AiOutputTruncatedError);
+    expect(singleFailure).toHaveBeenCalledOnce();
+  });
+
+  it("keeps non-truncation retry behavior without splitting", async () => {
+    const analyze = vi.fn<typeof analyzeWithAI>()
+      .mockRejectedValueOnce(new Error("temporary gateway failure"))
+      .mockResolvedValueOnce(featureResult("Auth", "lib/a.ts"));
+    const recovered = await extractPassWithTruncationRecovery({
+      partition: twoSourcePartition,
+      change,
+      context: {},
+      label: "single/8",
+      analyze,
+    });
+
+    expect(analyze).toHaveBeenCalledTimes(2);
+    expect(analyze.mock.calls[1][2]?.partition).toBeUndefined();
+    expect(recovered.chunks).toHaveLength(1);
+    expect(recovered.passes[0].retries).toBe(1);
   });
 });

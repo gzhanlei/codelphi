@@ -4,6 +4,7 @@ import type { ChangeContext } from "./code-hosting";
 import type { EvidenceSanitizeSummary } from "./completeness-ledger";
 import { analyzedChangePaths } from "./evidence";
 import type { AnalysisPartition } from "./remote-analysis";
+import type { ExtractionChunk } from "./extraction-merge";
 
 /**
  * 证据清洗（替代整趟失败，2026-11-10 生产 run 185/186）：模型偶发引用「真实存在但本趟
@@ -96,4 +97,74 @@ export async function extractPassWithRetry(options: ExtractPassOptions): Promise
   }
   const sanitize = sanitizeEvidence(result, options.allowSet, options.label);
   return { result, pass: { retries, sanitize } };
+}
+
+export interface TruncationRecoveryOptions extends Omit<ExtractPassOptions, "sources" | "allowSet" | "label"> {
+  partition: AnalysisPartition;
+  label: string;
+}
+
+function splitPartition(partition: AnalysisPartition): [AnalysisPartition, AnalysisPartition] {
+  const totalBytes = partition.sources.reduce((total, source) => total + source.content.length, 0);
+  const targetBytes = totalBytes / 2;
+  let leftBytes = 0;
+  let splitAt = 0;
+  for (; splitAt < partition.sources.length - 1; splitAt += 1) {
+    leftBytes += partition.sources[splitAt].content.length;
+    if (leftBytes >= targetBytes) {
+      splitAt += 1;
+      break;
+    }
+  }
+  const groups = [partition.sources.slice(0, splitAt), partition.sources.slice(splitAt)];
+  const halves = groups.map((sources) => {
+    const paths = new Set(sources.map((source) => source.path));
+    return {
+      ...partition,
+      slice: { ...partition.slice, files: partition.slice.files.filter((file) => paths.has(file.path)) },
+      sources,
+    };
+  });
+  return [halves[0], halves[1]];
+}
+
+/**
+ * 单次提取的输出截断恢复：只允许把已加载源文件二分一次。
+ * 普通成功与非截断重试完全复用 extractPassWithRetry；半区再次截断则原样失败，避免连续烧模型调用。
+ */
+export async function extractPassWithTruncationRecovery(options: TruncationRecoveryOptions): Promise<{
+  chunks: ExtractionChunk[];
+  passes: Array<Awaited<ReturnType<typeof extractPassWithRetry>>["pass"]>;
+}> {
+  const extract = (partition: AnalysisPartition, context: TruncationRecoveryOptions["context"], label: string) =>
+    extractPassWithRetry({
+      sources: partition.sources,
+      change: options.change,
+      context,
+      allowSet: evidenceAllowSet(partition, options.change),
+      label,
+      analyze: options.analyze,
+      onRetry: options.onRetry,
+    });
+
+  try {
+    const extracted = await extract(options.partition, options.context, options.label);
+    return { chunks: [{ result: extracted.result }], passes: [extracted.pass] };
+  } catch (error) {
+    if (!AiOutputTruncatedError.isInstance(error) || options.partition.sources.length < 2) throw error;
+    const [left, right] = splitPartition(options.partition);
+    console.warn("[analysis] extraction truncated; splitting single pass once", {
+      label: options.label,
+      leftFiles: left.sources.length,
+      rightFiles: right.sources.length,
+    });
+    const leftResult = await extract(left, { ...(options.context ?? {}), partition: { index: 1, total: 2 } }, `${options.label}/split-1`);
+    const leftFeatureNames = leftResult.result.features.map((feature) => feature.name);
+    const previousFeatureNames = [...new Set([...(options.context?.previousFeatureNames ?? []), ...leftFeatureNames])];
+    const rightResult = await extract(right, { ...(options.context ?? {}), previousFeatureNames, partition: { index: 2, total: 2 } }, `${options.label}/split-2`);
+    return {
+      chunks: [{ result: leftResult.result }, { result: rightResult.result }],
+      passes: [leftResult.pass, rightResult.pass],
+    };
+  }
 }
