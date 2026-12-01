@@ -8,12 +8,10 @@ import { SALESBUDDY_DOMAINS, SALESBUDDY_UNGROUPED_IDS, planSalesBuddyBusinessDom
 function fullFeatureSet(): MigrationFeatureRow[] {
   const mapped = SALESBUDDY_DOMAINS.flatMap((domain) => domain.featureIds.map((id, index) => ({
     id, name: `功能${id}`, summary: "", parentId: null, source: "generated", active: 1,
-    verifiedAt: index % 2 === 0 ? new Date("2026-11-01") : null,
-    verifiedBy: index % 2 === 0 ? "维护者" : null,
     lastEditedAt: index % 3 === 0 ? new Date("2026-11-02") : null,
     lastEditedBy: index % 3 === 0 ? "编辑者" : null,
   })));
-  const ungrouped = SALESBUDDY_UNGROUPED_IDS.map((id) => ({ id, name: `技术功能${id}`, summary: "", parentId: null, source: "generated", active: 1, verifiedAt: null, verifiedBy: null, lastEditedAt: null, lastEditedBy: null }));
+  const ungrouped = SALESBUDDY_UNGROUPED_IDS.map((id) => ({ id, name: `技术功能${id}`, summary: "", parentId: null, source: "generated", active: 1, lastEditedAt: null, lastEditedBy: null }));
   return [...mapped, ...ungrouped];
 }
 
@@ -27,12 +25,12 @@ describe("salesbuddy business domain migration plan (Task 3)", () => {
     expect(plan.parents.map((parent) => parent.name)).toEqual(["客户沟通", "客户认知", "商机管理", "承诺管理", "销售执行", "团队管理"]);
   });
 
-  it("records each child's original parent_id, source, verification and edit attribution for rollback", () => {
+  it("records each child's original parent_id, source and edit attribution for rollback", () => {
     const plan = planSalesBuddyBusinessDomainMigration(fullFeatureSet());
     const move71 = plan.moves.find((move) => move.featureId === 71);
     expect(move71).toMatchObject({ featureId: 71, targetDomainKey: "communication", fromParentId: null, source: "generated" });
-    // 15118 是 communication 域内第一个 ID（fixture 中有核实与编辑归因）
-    expect(plan.snapshot[15118]).toMatchObject({ parentId: null, source: "generated", verifiedBy: "维护者", lastEditedBy: "编辑者" });
+    // 15118 是 communication 域内第一个 ID（fixture 中有编辑归因）
+    expect(plan.snapshot[15118]).toMatchObject({ parentId: null, source: "generated", lastEditedBy: "编辑者" });
   });
 
   it("aborts on unknown feature IDs without planning any move", () => {
@@ -133,7 +131,7 @@ describe("salesbuddy business domain migration apply (Task 4)", () => {
     const backup = JSON.parse(fs.readFileSync(path.join(backupDir, fs.readdirSync(backupDir)[0]), "utf8"));
     expect(backup.productSlug).toBe("salesbuddy");
     expect(backup.children).toHaveLength(22);
-    expect(backup.children.find((child: { id: number }) => child.id === 15118)).toMatchObject({ fromParentId: null, source: "generated", verifiedBy: "维护者", lastEditedBy: "编辑者" });
+    expect(backup.children.find((child: { id: number }) => child.id === 15118)).toMatchObject({ fromParentId: null, source: "generated", lastEditedBy: "编辑者" });
     expect(backup.domains).toHaveLength(6);
   });
 
@@ -156,7 +154,7 @@ describe("salesbuddy business domain migration restore (Task 4)", () => {
       productSlug: "salesbuddy",
       createdAt: "2026-11-17T00:00:00Z",
       domains: SALESBUDDY_DOMAINS.map((domain) => ({ key: domain.key, name: domain.name, summary: domain.summary })),
-      children: [{ id: 71, name: "功能71", fromParentId: null, targetDomainName: "客户沟通", source: "generated", verifiedAt: null, verifiedBy: null, lastEditedAt: null, lastEditedBy: null }],
+      children: [{ id: 71, name: "功能71", fromParentId: null, targetDomainName: "客户沟通", source: "generated", lastEditedAt: null, lastEditedBy: null }],
     }));
     return backupPath;
   }
@@ -164,7 +162,7 @@ describe("salesbuddy business domain migration restore (Task 4)", () => {
   it("restores original parent_id and soft-disables the created parents without deleting anything", async () => {
     // 迁移后状态：71 的父级是名为「客户沟通」的 manual 父节点
     const migrated = fullFeatureSet().map((feature) => (feature.id === 71 ? { ...feature, parentId: 1001 } : feature));
-    migrated.push({ id: 1001, name: "客户沟通", summary: "", parentId: null, source: "manual", active: 1, verifiedAt: null, verifiedBy: null, lastEditedAt: null, lastEditedBy: null });
+    migrated.push({ id: 1001, name: "客户沟通", summary: "", parentId: null, source: "manual", active: 1, lastEditedAt: null, lastEditedBy: null });
     const connection = fakeConnection(migrated);
     const backupDir = fs.mkdtempSync(path.join(os.tmpdir(), "salesbuddy-restore-"));
     const backupPath = makeBackup(backupDir);
@@ -200,7 +198,7 @@ describe("salesbuddy business domain migration restore (Task 4)", () => {
   it("refuses restore when current parent-child relations have drifted from the backup", async () => {
     // 71 的当前父级不是备份记录的目标域父节点 → 漂移，拒绝恢复
     const drifted = fullFeatureSet().map((feature) => (feature.id === 71 ? { ...feature, parentId: 7777 } : feature));
-    drifted.push({ id: 7777, name: "别的域", summary: "", parentId: null, source: "manual", active: 1, verifiedAt: null, verifiedBy: null, lastEditedAt: null, lastEditedBy: null });
+    drifted.push({ id: 7777, name: "别的域", summary: "", parentId: null, source: "manual", active: 1, lastEditedAt: null, lastEditedBy: null });
     const connection = fakeConnection(drifted);
     const backupDir = fs.mkdtempSync(path.join(os.tmpdir(), "salesbuddy-restore-"));
     const backupPath = makeBackup(backupDir);

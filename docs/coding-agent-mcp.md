@@ -129,6 +129,6 @@ send_feedback(slug, kind: "bug" | "question" | "suggestion", message)
 
 ## 6. 交接与巡检（低频）
 
-- `get_knowledge_health`：漂移清单/核实覆盖——别把漂移区域的规格当可靠契约。
+- `get_knowledge_health`：回归任务四态计数（待验证 / 已通过 / 未通过 / 跳过）与规格维护归因；不提供漂移清单或人工核实覆盖。
 - `get_digest`：最近一期行为摘要，接手陌生产品时先读。
 - `get_release`：写 PR 描述与工程 changelog 时以真实行为 delta 为底稿，附证据路径。

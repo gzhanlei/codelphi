@@ -101,7 +101,7 @@ describe("semantic feature flow layout", () => {
     const scenarios = ["HP-1", "HP-2", "EC-1", "ER-1"].map((reference, index): ScenarioRow => ({
       id: index + 1, featureId: 1, reference, context: "情境", action: "操作", outcome: "结果",
       category: reference === "ER-1" ? "error" : reference === "EC-1" ? "edge" : "happy",
-      source: "generated", evidence: [], staleSince: null, staleChangeId: null,
+      source: "generated", evidence: [],
     }));
     const result = await layoutSemanticFeatureFlow(graph);
     const elements = toReactFlowElements(result, scenarios);

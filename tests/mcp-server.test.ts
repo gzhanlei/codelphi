@@ -274,19 +274,21 @@ describe("mcp server (A1)", () => {
     expect(login.connections[0].sharedFiles[0].path).toBe("lib/auth.ts");
   });
 
-  it("exposes fact-only knowledge health via MCP", async () => {
+  it("exposes regression and maintenance knowledge health via MCP", async () => {
     execute.mockImplementation(async (sql: string) => {
       if (String(sql).includes("FROM products WHERE organization_id")) return [[{ id: 9, slug: "radar", name: "Radar", description: "d" }]];
-      if (String(sql).includes("FROM features WHERE product_id")) return [[{ id: 1, name: "统一登录", staleSince: new Date("2026-11-01"), verifiedAt: null, lastEditedBy: "alice", lastEditedAt: new Date("2026-11-06") }]];
+      if (String(sql).includes("FROM features WHERE product_id")) return [[{ lastEditedBy: "alice", lastEditedAt: new Date("2026-11-06") }]];
       if (String(sql).includes("FROM scenarios s JOIN features f")) return [[]];
       if (String(sql).includes("FROM regression_tasks t")) return [[{ taskId: 1, releaseId: 9, status: "passed", checkedBy: "bob", checkedAt: new Date(), skipReason: null, failureNote: null, primaryChangeId: null, featureName: "统一登录", reference: "HP-1", subject: { kind: "scenario", scenarioId: 1 }, reasons: [], sources: [] }]];
       return [[]];
     });
     const response = await handleMcpRpc(runtime, rpc("tools/call", { name: "get_knowledge_health", arguments: { slug: "radar" } }));
-    const report = (response?.result as { structuredContent: { report: { staleCount: number; maintenance: Array<{ editor: string }>; regression: { total: number } } } }).structuredContent.report;
-    expect(report.staleCount).toBe(1);
+    const report = (response?.result as { structuredContent: { report: { maintenance: Array<{ editor: string }>; regression: { total: number } } } }).structuredContent.report;
     expect(report.maintenance[0].editor).toBe("alice");
     expect(report.regression.total).toBe(1);
+    expect(report).not.toHaveProperty("staleCount");
+    expect(report).not.toHaveProperty("verifiedCount");
+    expect(execute.mock.calls.some(([sql]) => /stale_since|verified_at/.test(String(sql)))).toBe(false);
   });
 
   it("resolves the evidence sha with a per-repository latest-run subquery (无界 join 会取到旧 run)", async () => {

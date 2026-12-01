@@ -2,7 +2,7 @@ import { z } from "zod";
 import { defaultExecute, type Execute } from "./db";
 import { evidenceUrl } from "./evidence-url";
 import { searchSpec, type SpecSearchResult } from "./spec-search";
-import { loadLatestVerificationSpec } from "./spec-verification";
+import { loadLatestSpecVersion } from "./spec-versions";
 import { stripScenarioRefs } from "./change-copy";
 import type { OutputLanguage } from "./analysis-language";
 import { hasCjk } from "./text-script";
@@ -296,13 +296,13 @@ export type DecoratedSpecAnswer = SpecAnswer & {
   aiUnavailableReason?: string | null;
 };
 
-/** IO：答案所属的规格版本，以及把证据变成 blob 链接所需的仓库坐标。verification loader 可注入，便于在隔离环境中测试。 */
+/** IO：答案所属的规格版本，以及把证据变成 blob 链接所需的仓库坐标。版本 loader 可注入，便于在隔离环境中测试。 */
 export async function loadSpecAnswerContext(
   productId: number,
   execute: Execute = defaultExecute,
-  loadVerification: typeof loadLatestVerificationSpec = loadLatestVerificationSpec,
+  loadVersion: typeof loadLatestSpecVersion = loadLatestSpecVersion,
 ): Promise<SpecAnswerContext> {
-  const spec = await loadVerification(productId, execute);
+  const spec = await loadVersion(productId, execute);
   const [rows] = await execute(
     "SELECT owner, name FROM repositories WHERE product_id = ? LIMIT 1",
     [productId],

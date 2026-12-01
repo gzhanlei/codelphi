@@ -481,7 +481,7 @@ function resetRouteHarness() {
     if (sql.includes("SELECT id FROM releases")) return [[{ id: 6 }]];
     if (sql.includes("SELECT COUNT")) return [[{ count: 1 }]];
     if (sql.includes("UPDATE analysis_behavior_anchor_scenarios SET final_scenario_id")) return [{ affectedRows: 1 }];
-    // 同事务真实模块（rebuildSpecFileIndex / markSpecDrift）的 SELECT：空行集，绝不返回 [{}] 伪造行
+    // 同事务真实模块（rebuildSpecFileIndex）的 SELECT：空行集，绝不返回 [{}] 伪造行
     if (sql.includes("FROM spec_features sf")) return [[]];
     if (sql.includes("FROM spec_changes")) return [[]];
     return [{}];

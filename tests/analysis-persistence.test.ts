@@ -173,24 +173,22 @@ describe("analysis persistence guards", () => {
     );
   });
 
-  it("clears verification only when regenerated content actually changed (P1 transitions 1/2)", async () => {
+  it("keeps generated-only overwrite guards without verification or drift columns", async () => {
     const connection = { execute: vi.fn(async () => [{}]) } as unknown as PoolConnection;
     await upsertGeneratedSpec(connection, run, [
       { name: "Auth", summary: "Auth", scenarios: [{ reference: "HP-1", context: "c", action: "a", outcome: "o", category: "happy", evidence: [] }] },
       { name: "Carried", summary: "Same", scenarios: [] },
     ]);
-    // 场景 upsert 带 source='generated' 守卫 + 内容比对：内容相同（carry-forward）不清核实。
     expect(connection.execute).toHaveBeenCalledWith(
-      expect.stringContaining("verified_at = IF(source = 'generated' AND (context <> VALUES(context)"),
+      expect.stringContaining("summary = IF(source = 'generated', VALUES(summary), summary)"),
       expect.anything(),
     );
-    // 功能 upsert 同样按 summary 内容比对。
     expect(connection.execute).toHaveBeenCalledWith(
-      expect.stringContaining("verified_at = IF(source = 'generated' AND summary <> VALUES(summary)"),
+      expect.stringContaining("evidence = IF(source = 'generated', VALUES(evidence), evidence)"),
       expect.anything(),
     );
-    // 编辑路径不得出现「清 stale」：P1 解耦后 stale 只由核实动作或重新分析清除。
-    expect(connection.execute).not.toHaveBeenCalledWith(expect.stringContaining("stale_since = NULL"), expect.anything());
+    const statements = (connection.execute as ReturnType<typeof vi.fn>).mock.calls.map(([sql]) => String(sql));
+    expect(statements.every((sql) => !/verified_at|verified_by|stale_since|stale_change_id/.test(sql))).toBe(true);
   });
 
   it("moves an existing release to the latest spec version for the same SHA", async () => {
@@ -329,7 +327,7 @@ describe("saveResult 行为来源最终映射 (Task 12)", () => {
       if (sql.includes("SELECT name FROM features")) return [[]];
       if (sql.includes("SELECT f.name AS featureName")) return [[]];
       if (sql.includes("FROM spec_features sf")) return [[]]; // rebuildSpecFileIndex：空索引
-      if (sql.includes("FROM spec_changes WHERE spec_version_id")) return [[]]; // markSpecDrift：无变化不打点
+      if (sql.includes("FROM spec_changes WHERE spec_version_id")) return [[]]; // 规格变化查询：空基线
       // upsertRelease：既有发布归当前 run（幂等短路），已有 changes → ensureRegressionTasks 早退
       if (sql.includes("analysis_run_id AS analysisRunId")) return [[{ id: 10, analysisRunId: run.id }]];
       if (sql.includes("SELECT id FROM releases")) return [[{ id: 10 }]];

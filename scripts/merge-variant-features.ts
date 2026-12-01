@@ -10,8 +10,8 @@ import type { Evidence } from "../lib/types";
  * 切换」、release 220 的支付面板 ×4）合并进 keeper 功能。判定复用 lib/spec-diff 的
  * featureVariantSimilar（与运行时装配折叠同一口径，宁漏勿错合）。
  * 范围：最新 spec 快照（spec_features/spec_scenarios）+ 工作台 active 特征（features/scenarios）。
- * 守护：manual 功能/场景不碰；人工核实过的场景只搬不删；工作台变体软下线（active=0）不删行；
- * 历史 spec_changes 不动（A4 审计口径）。
+ * 守护：manual 功能/场景不碰；manual 场景即使重复也只搬不删；
+ * 工作台变体软下线（active=0）不删行；历史 spec_changes 不动（A4 审计口径）。
  * 用法：npx tsx scripts/merge-variant-features.ts --repository <slug|id> [--apply]
  * --apply 前必须人工审阅 dry-run 报告（账本写操作由用户拍板，agent 只产出提案）。
  */
@@ -26,8 +26,6 @@ export interface PlannableScenario {
   source: string;
   /** 真实证据（DB JSON 列解析）：双信号判据（证据交集 AND summary 近似）的离线输入。 */
   evidence: Evidence[];
-  /** 人工核实过（spec_verifications 命中）——只搬不删。 */
-  verified?: boolean;
 }
 
 export interface PlannableFeature {
@@ -67,7 +65,7 @@ const asSpecFeature = (feature: PlannableFeature): SpecFeature =>
  * 纯函数规划（与执行分离，restore-collapsed-scenarios 模式）：features 按调用方给的
  * keeper 优先序排列（快照按 position、工作台按 id 升序=最老优先），先到者为 keeper。
  * manual 功能既不作为折叠目标也不被折叠；scenario 级重复按 featureScenarioPairMatch 判定，
- * manual/已核实场景即使重复也只搬不删（保数据，改引用避冲突）。
+ * manual 场景即使重复也只搬不删（保数据，改引用避冲突）。
  */
 export function planFeatureMerges(features: PlannableFeature[]): FeatureMergePlan[] {
   const plans: FeatureMergePlan[] = [];
@@ -87,7 +85,7 @@ export function planFeatureMerges(features: PlannableFeature[]): FeatureMergePla
     for (const scenario of feature.scenarios) {
       const asSpec = asSpecScenario(scenario);
       const duplicate = target.scenarios.some((existing) => featureScenarioPairMatch(asSpecScenario(existing), asSpec));
-      if (duplicate && scenario.source !== "manual" && !scenario.verified) {
+      if (duplicate && scenario.source !== "manual") {
         moves.push({ scenarioId: scenario.id, reference: scenario.reference, newReference: null, drop: true });
         continue;
       }
@@ -136,12 +134,7 @@ async function resolveRepository(db: Pool, repository: string): Promise<{ id: nu
   return ((rows as Array<{ id: number; productId: number; name: string }>)[0]) ?? null;
 }
 
-async function loadVerifiedScenarioIds(db: Pool): Promise<Set<number>> {
-  const [rows] = await db.execute("SELECT DISTINCT entity_id FROM spec_verifications WHERE entity_type = 'scenario'");
-  return new Set((rows as Array<{ entity_id: number }>).map((row) => Number(row.entity_id)));
-}
-
-async function loadSnapshotFeatures(db: Pool, versionId: number, verifiedIds: Set<number>): Promise<PlannableFeature[]> {
+async function loadSnapshotFeatures(db: Pool, versionId: number): Promise<PlannableFeature[]> {
   const [featureRows] = await db.execute(
     "SELECT id, name, summary, source FROM spec_features WHERE spec_version_id = ? ORDER BY position",
     [versionId],
@@ -160,7 +153,7 @@ async function loadSnapshotFeatures(db: Pool, versionId: number, verifiedIds: Se
     source: feature.source,
     scenarios: (scenarioRows as Array<{ id: number; featureId: number; reference: string; context: string; action: string; outcome: string; category: string; source: string; evidence: unknown }>)
       .filter((scenario) => scenario.featureId === feature.id)
-      .map((scenario) => ({ ...scenario, evidence: evidenceItems(scenario.evidence), verified: verifiedIds.has(scenario.id) })),
+      .map((scenario) => ({ ...scenario, evidence: evidenceItems(scenario.evidence) })),
   }));
 }
 
@@ -301,8 +294,7 @@ async function main() {
     const version = (versionRows as Array<{ id: number }>)[0];
     if (!version) throw new Error("该仓库没有规格版本");
 
-    const verifiedIds = await loadVerifiedScenarioIds(db);
-    const snapshotFeatures = await loadSnapshotFeatures(db, version.id, verifiedIds);
+    const snapshotFeatures = await loadSnapshotFeatures(db, version.id);
     const workbenchFeatures = await loadWorkbenchFeatures(db, repository.productId);
 
     const snapshotPlans = planFeatureMerges(snapshotFeatures);

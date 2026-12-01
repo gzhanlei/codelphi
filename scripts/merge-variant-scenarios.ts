@@ -6,7 +6,7 @@ import { scenarioVariantSimilar, type SpecScenario } from "../lib/spec-diff";
 /**
  * BM-6/A4 存量清理：对指定仓库最新规格版本内的措辞变体场景做合并提案（dry-run 默认）。
  * 判定复用 lib/spec-diff 的 scenarioVariantSimilar（与运行时合并/折叠同一口径，宁漏勿错合）。
- * 守护：manual 功能/场景不碰；人工核实过的场景（spec_verifications）不碰。
+ * 守护：manual 功能/场景不碰。
  * 用法：npx tsx scripts/merge-variant-scenarios.ts --repository <slug|id> [--apply]
  * --apply 前必须人工审阅 dry-run 报告（账本写操作由用户拍板，agent 只产出提案）。
  */
@@ -69,11 +69,6 @@ async function main() {
     );
     const scenarios = scenarioRows as ScenarioRowLike[];
 
-    const [verificationRows] = await db.execute(
-      "SELECT DISTINCT entity_id FROM spec_verifications WHERE entity_type = 'scenario'",
-    );
-    const verifiedIds = new Set((verificationRows as Array<{ entity_id: number }>).map((row) => row.entity_id));
-
     const featureName = new Map(features.map((feature) => [feature.id, feature.name]));
     const byFeature = new Map<number, ScenarioRowLike[]>();
     for (const scenario of scenarios) {
@@ -91,8 +86,8 @@ async function main() {
       const pairs: Array<{ drop: ScenarioRowLike; keep: ScenarioRowLike }> = [];
       const skipped: string[] = [];
       for (const scenario of list) {
-        if (scenario.source === "manual" || verifiedIds.has(scenario.id)) {
-          skipped.push(`${scenario.reference}(人工/已核实)`);
+        if (scenario.source === "manual") {
+          skipped.push(`${scenario.reference}(人工)`);
           continue;
         }
         const asSpec = scenario as unknown as SpecScenario;

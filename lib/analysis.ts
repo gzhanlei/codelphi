@@ -37,7 +37,6 @@ import type { EvidenceSanitizeSummary } from "./completeness-ledger";
 export { sanitizeEvidence } from "./extraction-pass";
 import type { SpecFeature } from "./spec-diff";
 import type { FeatureCollapse, FeatureFold, MisplacedScenario, SpecAnchorFeature, SpecVersionCollapse } from "./spec-versions";
-import { markSpecDrift } from "./spec-drift";
 import { deliverAnalysisNotifications } from "./notifications";
 import { baselineReleaseChangeFacts, buildReleaseChangeProjections, rewriteReleaseChangeProjections, type ReleaseChangeFact, type ReleaseChangeProjection } from "./release-change-projection";
 import { requestStructuredCompletion } from "./ai";
@@ -91,8 +90,6 @@ async function upsertFeature(connection: PoolConnection, run: RunContext, featur
      ON DUPLICATE KEY UPDATE
        id = LAST_INSERT_ID(id),
        summary = IF(source = 'generated', VALUES(summary), summary),
-       verified_at = IF(source = 'generated' AND summary <> VALUES(summary), NULL, verified_at),
-       verified_by = IF(source = 'generated' AND summary <> VALUES(summary), NULL, verified_by),
        active = IF(source = 'generated', 1, active),
        identity_key = COALESCE(features.identity_key, VALUES(identity_key))`,
     [run.productId, feature.name, feature.summary, featureIdentityColumn(identities, feature.name)],
@@ -110,8 +107,6 @@ async function upsertFeature(connection: PoolConnection, run: RunContext, featur
          category = IF(source = 'generated', VALUES(category), category),
          step_order = IF(source = 'generated', VALUES(step_order), step_order),
          evidence = IF(source = 'generated', VALUES(evidence), evidence),
-         verified_at = IF(source = 'generated' AND (context <> VALUES(context) OR action <> VALUES(action) OR outcome <> VALUES(outcome) OR category <> VALUES(category)), NULL, verified_at),
-         verified_by = IF(source = 'generated' AND (context <> VALUES(context) OR action <> VALUES(action) OR outcome <> VALUES(outcome) OR category <> VALUES(category)), NULL, verified_by),
          active = IF(source = 'generated', 1, active),
          identity_key = COALESCE(scenarios.identity_key, VALUES(identity_key))`,
       [featureId, scenario.reference, scenario.context, scenario.action, scenario.outcome, scenario.category, scenario.step ?? null, JSON.stringify(scenario.evidence), scenarioIdentityColumn(identities, feature.name, scenario.reference)],
@@ -333,7 +328,6 @@ export async function saveResultInTransaction(connection: PoolConnection, run: R
   await persistBehaviorFinalMappings(connection, run, behaviorLinks, scenarioIdByLocalKey);
   if (activate) {
     await rebuildSpecFileIndex(connection, run.repositoryId, specVersionId);
-    await markSpecDrift(connection, run.productId, specVersionId);
   }
   // B1：覆盖率回执与规格版本同事务落库（append-only，历史版本可回溯）
   if (coverage) await saveCoverageReceipt(connection, specVersionId, coverage);

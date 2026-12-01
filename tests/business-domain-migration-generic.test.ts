@@ -7,7 +7,7 @@ import { parseDomainsDocument, planBusinessDomainMigration, runBusinessDomainMig
 // ── 通用化（2026-11-17 追加）：任意产品按审核后的候选 JSON 落地业务域 ──
 
 const feature = (id: number, name: string, parentId: number | null = null, source = "generated"): MigrationFeatureRow =>
-  ({ id, name, summary: "", parentId, source, active: 1, verifiedAt: null, verifiedBy: null, lastEditedAt: null, lastEditedBy: null });
+  ({ id, name, summary: "", parentId, source, active: 1, lastEditedAt: null, lastEditedBy: null });
 const parentRow = (id: number, name: string): MigrationFeatureRow => feature(id, name, null, "manual");
 
 const candidateDoc = JSON.stringify([

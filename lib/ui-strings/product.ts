@@ -12,11 +12,6 @@ export const PRODUCT_PAGE = {
   backLink: { "zh-CN": "← 所有产品", en: "← All products" },
   export: { "zh-CN": "导出 ▾", en: "Export ▾" },
   exportCasesMarkdown: { "zh-CN": "用例 Markdown ↓", en: "Test cases Markdown ↓" },
-  driftBanner: {
-    "zh-CN": " 条人工规格可能已过时（最近一次分析的行为变化触及了这些功能）。逐条「标记已核实」后标记会消除。",
-    en: " manually maintained spec entries may be stale (behavior changes in the latest analysis touched these features). Mark each one as verified to clear the flag.",
-  },
-  driftBannerGo: { "zh-CN": "去核实 →", en: "Verify →" },
 } satisfies Record<string, LocaleEntry>;
 
 // ── 运行状态与视图 Tab（components/product-navigation.tsx） ──
@@ -195,10 +190,9 @@ export const OVERVIEW_DATA = {
 export const SCENARIO_CARD = {
   testOnlyBadge: { "zh-CN": "测试佐证", en: "Test-backed" },
   testOnlyTitle: {
-    "zh-CN": "本场景的证据全部来自测试/文档，未链接实现代码——行为以人工核实为准。",
-    en: "This scenario's evidence comes entirely from tests/docs with no implementation links; behavior is subject to human verification.",
+    "zh-CN": "本场景的证据全部来自测试/文档，未链接实现代码。",
+    en: "This scenario's evidence comes entirely from tests/docs with no implementation links.",
   },
-  staleBadge: { "zh-CN": "可能过时", en: "Possibly stale" },
   sourceManual: { "zh-CN": "人工", en: "Manual" },
   sourceGenerated: { "zh-CN": "生成", en: "Generated" },
   editedBy: { "zh-CN": "由 {name} 编辑", en: "Edited by {name}" },
@@ -212,7 +206,6 @@ export const SCENARIO_CARD = {
 
 // ── 功能详情（components/feature-detail.tsx） ──
 export const FEATURE_DETAIL = {
-  staleBadge: { "zh-CN": "可能过时", en: "Possibly stale" },
   editedBy: { "zh-CN": "由 {name} 编辑", en: "Edited by {name}" },
   lastEditedAtTitle: { "zh-CN": "最后编辑于 {time}", en: "Last edited {time}" },
   stableLinkTitle: { "zh-CN": "始终解析到最新规格的稳定链接", en: "Stable link that always resolves to the latest spec" },
@@ -278,19 +271,9 @@ export const RELEASE_CARD = {
 export const KNOWLEDGE_HEALTH = {
   loadFailed: { "zh-CN": "加载知识健康失败", en: "Failed to load knowledge health" },
   heading: { "zh-CN": "知识健康", en: "Knowledge health" },
-  intro: { "zh-CN": "事实统计，不是健康分——每项数字都可点开追溯；采纳前应经人工核实。", en: "Facts, not a health score — every number is traceable; verify before adopting." },
-  staleLabel: { "zh-CN": "待核实漂移", en: "Unverified drift" },
-  staleUnit: { "zh-CN": "条人工规格可能过时", en: "manually maintained spec entries may be stale" },
-  verifiedLabel: { "zh-CN": "已核实条目", en: "Verified entries" },
-  verifiedUnit: { "zh-CN": "当前版本核实覆盖约 {share}%", en: "about {share}% of the current version is verified" },
-  lastVerifiedLabel: { "zh-CN": "最近一次核实", en: "Last verified" },
-  lastVerifiedUnit: { "zh-CN": "核实是唯一清漂移的人工动作", en: "human verification is the only way to clear drift" },
+  intro: { "zh-CN": "只展示回归结果与维护记录，不计算综合健康分。", en: "Regression results and maintenance records only, without an aggregate health score." },
   regressionLabel: { "zh-CN": "最新发布回归", en: "Latest release regression" },
   regressionUnit: { "zh-CN": "通过 · 未通过 {failed} · 跳过 {skipped} · 待验证 {pending}", en: "{passed} passed · {failed} failed · {skipped} skipped · {pending} pending" },
-  staleListHeading: { "zh-CN": "最久未核实的漂移条目", en: "Longest-unverified drift entries" },
-  kindFeature: { "zh-CN": "功能", en: "Feature" },
-  kindScenario: { "zh-CN": "场景", en: "Scenario" },
-  staleSince: { "zh-CN": "自 {date}", en: "since {date}" },
   maintenanceHeading: { "zh-CN": "近 {days} 天人工编辑分布", en: "Manual edits in the last {days} days" },
   maintenanceEdits: { "zh-CN": "{count} 次", en: "{count} edits" },
   maintenanceUnattributed: {
@@ -350,9 +333,6 @@ export const SPEC_EDITOR = {
   featureNewTopTitle: { "zh-CN": "新建顶级功能", en: "New top-level feature" },
   featureNewChildTitle: { "zh-CN": "新建子功能", en: "New child feature" },
   saving: { "zh-CN": "保存中…", en: "Saving…" },
-  verificationUnverified: { "zh-CN": "未核实", en: "Unverified" },
-  verificationVerified: { "zh-CN": "已核实", en: "Verified" },
-  verificationStale: { "zh-CN": "待重新核实", en: "Needs re-verification" },
 } satisfies Record<string, LocaleEntry>;
 
 // ── 回归任务标签（lib/regression-task-view.ts） ──
@@ -398,8 +378,8 @@ export const COVERAGE = {
   runtimeBlindSpotPrefix: { "zh-CN": "运行时开关与数据依赖行为静态提取不可见（", en: "Runtime switches and data-dependent behavior are invisible to static extraction (" },
   boundaryLabel: { "zh-CN": "边界说明", en: "boundary notice" },
   runtimeBlindSpotTail: {
-    "zh-CN": "）；发现缺口请在左侧功能树进入功能页，用「编辑/新增场景」人工补充并标记核实。",
-    en: "); to fill gaps, open the feature page from the feature tree and add scenarios manually, marking them verified.",
+    "zh-CN": "）；发现缺口请在左侧功能树进入功能页，用「编辑/新增场景」人工补充。",
+    en: "); to fill gaps, open the feature page from the feature tree and add scenarios manually.",
   },
 } satisfies Record<string, LocaleEntry>;
 

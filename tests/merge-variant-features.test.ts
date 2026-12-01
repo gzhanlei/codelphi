@@ -114,10 +114,10 @@ describe("planFeatureMerges (BM-11 存量清理规划器)", () => {
     expect(planFeatureMerges(features)).toEqual([]);
   });
 
-  it("keeps verified scenarios alive: moves them instead of dropping on duplicates", () => {
+  it("keeps manual scenarios alive: moves them instead of dropping on duplicates", () => {
     const features: PlannableFeature[] = [
       { id: 1, name: "无壳页面语言切换", summary: "登录、403、条款与数据说明等独立页面在页面内提供界面语言切换器。", source: "generated", scenarios: [scenario(1, "HP-9", "auth-panel 头部显示语言切换器，按服务端解析的 locale 渲染")] },
-      { id: 2, name: "无外壳页面语言切换", summary: "登录、403、条款与数据说明页在各自标题区挂载语言切换器。", source: "generated", scenarios: [scenario(2, "HP-1", "auth-panel 头部显示语言切换器，按服务端解析的 locale 渲染", { verified: true })] },
+      { id: 2, name: "无外壳页面语言切换", summary: "登录、403、条款与数据说明页在各自标题区挂载语言切换器。", source: "generated", scenarios: [scenario(2, "HP-1", "auth-panel 头部显示语言切换器，按服务端解析的 locale 渲染", { source: "manual" })] },
     ];
     const plans = planFeatureMerges(features);
     expect(plans).toHaveLength(1);

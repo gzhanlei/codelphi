@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ScenarioRow } from "@/lib/types";
 import { scenarioMatches } from "@/lib/feature-tree";
-import { verificationMatches } from "@/lib/spec-editor-ui";
 import { deleteConfirmedScenario } from "@/lib/spec-editor-client";
 import { errorMessage } from "@/lib/error-message";
 import { FormError } from "./form-feedback";
@@ -12,16 +11,15 @@ import { useDemoGuard } from "./demo-mode";
 import { ScenarioTools } from "./scenario-tools";
 import { ScenarioContent } from "./scenario-content";
 
-export function ScenarioWorkspace({ slug, featureId, scenarios, canEdit = true }: { slug: string; featureId: number; scenarios: ScenarioRow[]; canEdit?: boolean }) {
+export function ScenarioWorkspace({ featureId, scenarios, canEdit = true }: { featureId: number; scenarios: ScenarioRow[]; canEdit?: boolean }) {
   const router = useRouter();
   const guard = useDemoGuard();
   const [category, setCategory] = useState("all");
   const [query, setQuery] = useState("");
-  const [verification, setVerification] = useState("all");
   const [view, setView] = useState<"list" | "table">("list");
   const [editing, setEditing] = useState<ScenarioRow | "new" | null>(null);
   const [error, setError] = useState("");
-  const filtered = scenarios.filter((scenario) => verificationMatches(scenario, verification) && scenarioMatches(scenario, query, category));
+  const filtered = scenarios.filter((scenario) => scenarioMatches(scenario, query, category));
 
   async function remove(scenario: ScenarioRow) {
     if (!canEdit || guard()) return;
@@ -40,9 +38,9 @@ export function ScenarioWorkspace({ slug, featureId, scenarios, canEdit = true }
 
   return (
     <section className="scenario-workspace">
-      <ScenarioTools category={category} query={query} verification={verification} view={view} scenarios={scenarios} onCategory={setCategory} onQuery={setQuery} onVerification={setVerification} onView={setView} onNew={() => openEditing("new")} canEdit={canEdit} />
+      <ScenarioTools category={category} query={query} view={view} scenarios={scenarios} onCategory={setCategory} onQuery={setQuery} onView={setView} onNew={() => openEditing("new")} canEdit={canEdit} />
       <FormError message={error} />
-      <ScenarioContent slug={slug} editing={editing} scenarios={filtered} view={view} featureId={featureId} canEdit={canEdit} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); router.refresh(); }} onEdit={openEditing} onDelete={remove} />
+      <ScenarioContent editing={editing} scenarios={filtered} view={view} featureId={featureId} canEdit={canEdit} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); router.refresh(); }} onEdit={openEditing} onDelete={remove} />
     </section>
   );
 }

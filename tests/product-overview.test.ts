@@ -248,17 +248,18 @@ describe("product overview business domain grouping (Task 2)", () => {
     expect(overview.questionCapabilities[0].href).toBe("/products/o/salesbuddy?view=spec&feature=71");
   });
 
-  it("uses the dedicated focus rows when the visible scenario rows are only journey references", () => {
+  it("uses the dedicated manual-change rows when the visible scenario rows are only journey references", () => {
     const input = {
       productBase: "/products/default/radar",
       product: { id: 1, slug: "radar", name: "Radar", description: "" },
-      features: [{ id: 1, name: "登录", displayName: "登录", summary: "OAuth", parentId: null, source: "generated" as const, verifiedAt: new Date("2026-11-01T00:00:00Z") }],
+      features: [{ id: 1, name: "登录", displayName: "登录", summary: "OAuth", parentId: null, source: "generated" as const, lastEditedAt: new Date("2026-11-09T00:00:00Z") }],
       scenarios: [],
-      focusScenarios: [{ id: 9, featureId: 1, reference: "HP-1", context: "c", action: "a", outcome: "o", category: "happy" as const, source: "generated" as const, evidence: [], verifiedAt: null }],
-      releases: [], behaviorChanges: [], latestRun: { status: "succeeded" },
+      manualChangeScenarios: [{ id: 9, featureId: 1, reference: "HP-1", context: "c", action: "a", outcome: "o", category: "happy" as const, source: "generated" as const, evidence: [{ path: "lib/auth.ts" }] }],
+      releases: [{ id: 8, title: "v1", summary: "release", sha: "abc", url: "", committedAt: new Date("2026-11-08"), specVersionId: 8 }],
+      behaviorChanges: [], latestRun: { status: "succeeded" },
     };
     const overview = buildProductOverview(input);
-    expect(overview.focus.confirmations).toEqual([{ featureName: "登录", reason: "尚未人工确认" }]);
+    expect(overview.focus.changes[0]).toMatchObject({ featureName: "1 项产品知识维护", evidencePaths: ["lib/auth.ts"] });
   });
 
   it("keeps the flat legacy capabilities and question capabilities unchanged when no grouping exists", () => {
@@ -271,19 +272,6 @@ describe("product overview business domain grouping (Task 2)", () => {
     expect(overview.capabilities.map((feature) => feature.id)).toEqual([1, 2, 3]);
     // questionCapabilities = 有实际场景的原始功能（登录 2 场景、规格 1 场景）
     expect(overview.questionCapabilities.map((feature) => feature.id)).toEqual([1, 2]);
-  });
-
-  it("keeps organizational parents out of the ordinary confirmations list while original entries keep their rules", () => {
-    const unverifiedParents = domainFeatures.map((feature) => ({ ...feature, verifiedAt: null, verifiedBy: null }));
-    const overview = buildProductOverview({
-      productBase: "/products/o/salesbuddy",
-      product: { id: 1, slug: "salesbuddy", name: "SalesBuddy", description: "" },
-      features: unverifiedParents, scenarios: domainScenarios,
-      releases: [], behaviorChanges: [], latestRun: { status: "succeeded" },
-    });
-    const confirmationNames = overview.focus.confirmations.map((item) => item.featureName);
-    expect(confirmationNames).not.toContain("客户认知");
-    expect(confirmationNames).not.toContain("客户沟通");
   });
 });
 

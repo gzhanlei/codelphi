@@ -17,9 +17,9 @@ const graph: FeatureFlowGraph = {
 };
 
 const scenarios: ScenarioRow[] = [
-  { id: 1, featureId: 1, reference: "HP-1", context: "超管需要补发额度", action: "填写邮箱、SAU 数量与原因后点击「发放」", outcome: "发放成功并显示钱包余额，或同 reason 幂等跳过", category: "happy", source: "generated", evidence: JSON.stringify([{ path: "components/admin-billing-grant.tsx", startLine: 15, url: "https://example.com/evidence" }]), staleSince: null, staleChangeId: null },
-  { id: 2, featureId: 1, reference: "HP-2", context: "发放成功", action: "展示钱包余额", outcome: "余额可见", category: "happy", source: "generated", evidence: [], staleSince: null, staleChangeId: null },
-  { id: 3, featureId: 1, reference: "HP-3", context: "需要理解决策", action: "阅读历史决策", outcome: "知道原因", category: "happy", source: "generated", evidence: [], staleSince: null, staleChangeId: null },
+  { id: 1, featureId: 1, reference: "HP-1", context: "超管需要补发额度", action: "填写邮箱、SAU 数量与原因后点击「发放」", outcome: "发放成功并显示钱包余额，或同 reason 幂等跳过", category: "happy", source: "generated", evidence: JSON.stringify([{ path: "components/admin-billing-grant.tsx", startLine: 15, url: "https://example.com/evidence" }]) },
+  { id: 2, featureId: 1, reference: "HP-2", context: "发放成功", action: "展示钱包余额", outcome: "余额可见", category: "happy", source: "generated", evidence: [] },
+  { id: 3, featureId: 1, reference: "HP-3", context: "需要理解决策", action: "阅读历史决策", outcome: "知道原因", category: "happy", source: "generated", evidence: [] },
 ];
 
 describe("FeatureFlow component", () => {

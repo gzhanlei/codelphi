@@ -6,7 +6,7 @@ import { getDb } from "@/lib/db";
 import { getProductDetails } from "@/lib/product-details";
 import { buildKnowledgeHealth } from "@/lib/knowledge-health";
 
-/** 知识健康（P2 第一版，事实统计）：登录成员可读；无综合分、无 Bus Factor。 */
+/** 知识健康机器事实：登录成员可读；回归四态与编辑归因，无综合分、无 Bus Factor。 */
 export async function GET(_request: NextRequest, context: { params: Promise<{ slug: string }> }) {
   const { slug } = await context.params;
   const user = await getSessionUser();

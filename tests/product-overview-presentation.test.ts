@@ -194,7 +194,7 @@ describe("overview rendering with the understanding layer", () => {
       ]),
       releases: [{ id: 8, title: "首版", summary: "Summary", sha: "abcdef123456", url: "", committedAt: new Date("2026-11-01"), specVersionId: 8 }],
     }) }));
-    const orderedHeadings = ["你想了解什么？", "需要处理", "最近重要变化", "当前核心能力", "典型使用场景", "规格问答", "发布时间线", "规格、分析与证据"];
+    const orderedHeadings = ["你想了解什么？", "最近重要变化", "当前核心能力", "典型使用场景", "规格问答", "发布时间线", "规格、分析与证据"];
     const positions = orderedHeadings.map((heading) => html.indexOf(heading));
     expect(positions.every((position) => position >= 0)).toBe(true);
     expect(positions).toEqual([...positions].sort((a, b) => a - b));

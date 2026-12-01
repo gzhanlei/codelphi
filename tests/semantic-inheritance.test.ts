@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { AnalysisResult } from "../lib/ai";
 import type { StructuredCompletionMessage } from "../lib/llm-client";
-import { applyReviewDecisions, continuityAgainstBaseline, parseSemanticArgs, planSemanticWindow, reconcileSemanticAnalysis, runSemanticWindow, transitionVerification, type ReviewDecision, type SemanticInheritanceWindow } from "../scripts/semantic-inheritance";
+import { applyReviewDecisions, continuityAgainstBaseline, parseSemanticArgs, planSemanticWindow, reconcileSemanticAnalysis, runSemanticWindow, type ReviewDecision, type SemanticInheritanceWindow } from "../scripts/semantic-inheritance";
 
 const window: SemanticInheritanceWindow = {
   id: "TEST-001",
@@ -270,7 +270,7 @@ describe("runSemanticWindow review gates", () => {
 
 
 describe("applyReviewDecisions", () => {
-  it("promotes candidates as unverified scenarios and resolves collisions with a new identity", () => {
+  it("promotes reviewed candidates and resolves collisions with a new identity", () => {
     const baseline = JSON.parse(response()) as AnalysisResult;
     const inherited = JSON.parse(response()) as AnalysisResult;
     inherited.features[0].scenarios[0].outcome = "different behavior";
@@ -327,9 +327,10 @@ describe("applyReviewDecisions", () => {
     expect(result.reviewQueue.newBehaviorCandidates).toHaveLength(0);
     expect(result.analysis.features.map((feature) => feature.name)).toContain("Mobile links");
     expect(result.analysis.features[0].scenarios.map((scenario) => scenario.reference)).toEqual(["EC-4"]);
-    expect(result.verification).toHaveLength(2);
-    expect(result.verification.every((item) => item.state === "unverified")).toBe(true);
-    expect(result.verification.map((item) => item.changeOrigin)).toEqual(["current_commit", "preexisting_discovery"]);
+    expect(result.reviewQueue.decisions).toMatchObject([
+      { type: "promote_candidate", changeOrigin: "current_commit", reviewedBy: "ai_prelabel_review" },
+      { type: "resolve_collision", changeOrigin: "preexisting_discovery", reviewedBy: "ai_prelabel_review" },
+    ]);
   });
 
   it("rejects an internal-only candidate without adding product behavior", () => {
@@ -354,41 +355,6 @@ describe("applyReviewDecisions", () => {
 
     expect(result.reviewQueue.status).toBe("resolved");
     expect(result.analysis.features).toEqual(baseline.features);
-    expect(result.verification).toEqual([]);
     expect(result.reviewQueue.decisions[0]).toMatchObject({ type: "reject_candidate" });
-  });
-});
-
-
-describe("transitionVerification", () => {
-  const verified = {
-    state: "verified" as const,
-    specVersionId: 41,
-    commitSha: "base-sha",
-    verifiedAt: "2026-11-01T00:00:00Z",
-    verifiedBy: "domain reviewer",
-  };
-
-  it("preserves current verification only for an unchanged behavior", () => {
-    expect(transitionVerification(verified, "unchanged")).toEqual({
-      current: verified,
-      history: [verified],
-    });
-  });
-
-  it("marks a previously verified behavior stale after relevant change", () => {
-    expect(transitionVerification(verified, "behavior_changed").current.state).toBe("stale-verified");
-    expect(transitionVerification(verified, "behavior_changed").history).toEqual([verified]);
-  });
-
-  it("keeps new and colliding behaviors unverified while preserving history", () => {
-    expect(transitionVerification(verified, "new").current.state).toBe("unverified");
-    expect(transitionVerification(verified, "identity_collision").current.state).toBe("unverified");
-    expect(transitionVerification(verified, "identity_collision").history).toEqual([verified]);
-  });
-
-  it("does not automatically restore current verification on a tree revert", () => {
-    expect(transitionVerification(verified, "tree_revert").current.state).toBe("stale-verified");
-    expect(transitionVerification(verified, "tree_revert").history).toEqual([verified]);
   });
 });

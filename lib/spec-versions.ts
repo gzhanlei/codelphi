@@ -44,6 +44,23 @@ interface ScenarioRow {
   evidence: unknown;
 }
 
+export interface LatestSpecVersion {
+  specVersionId: number;
+  sha: string;
+}
+
+/** 读取最新规格快照，为规格问答和证据链接定位内容版本。 */
+export async function loadLatestSpecVersion(productId: number, execute: Execute = defaultExecute): Promise<LatestSpecVersion | null> {
+  const [rows] = await execute(
+    `SELECT v.id AS specVersionId, v.sha FROM spec_versions v
+     JOIN repositories r ON r.id = v.repository_id
+     WHERE r.product_id = ? ORDER BY v.id DESC LIMIT 1`,
+    [productId],
+  ) as [Array<{ specVersionId: number; sha: string }>, unknown];
+  const row = (rows as Array<{ specVersionId: number; sha: string }>)[0];
+  return row ? { specVersionId: Number(row.specVersionId), sha: row.sha } : null;
+}
+
 export function featureParentKey(feature: { parentId?: number | null; parentKey?: string | null }, parentNames: Map<number, string>) {
   if (feature.parentId) {
     const parentName = parentNames.get(feature.parentId);

@@ -3,7 +3,6 @@ import { changeGroupLabel } from "./product-overview";
 import type { buildProductOverview } from "./product-overview";
 
 type Input = Parameters<typeof buildProductOverview>[0];
-const HIGH_RISK = /支付|权限|隐私|数据|组织|登录|安全|许可|许可证|计费|订单|退款|邀请|身份|隔离/i;
 
 function evidenceFromSubject(value: unknown): string[] {
   if (typeof value !== "object" || value === null) return [];
@@ -12,7 +11,7 @@ function evidenceFromSubject(value: unknown): string[] {
 }
 
 export function buildProductFocus(input: Input) {
-  const focusScenarios = input.focusScenarios ?? input.scenarios;
+  const manualChangeScenarios = input.manualChangeScenarios ?? input.scenarios;
   const displayNames = new Map(input.features.map((feature) => [feature.name, feature.displayName || feature.name]));
   const displayName = (name: string) => displayNames.get(name) ?? name;
   const latestRelease = input.releases[0];
@@ -62,19 +61,9 @@ export function buildProductFocus(input: Input) {
     kind: "changed" as const,
     summary: manualFeatures.map((feature) => `${displayName(feature.name)}：${feature.summary}`).join("；"),
     summaries: manualFeatures.map((feature) => `${displayName(feature.name)}：${feature.summary}`),
-    evidencePaths: [...new Set(manualFeatures.flatMap((feature) => focusScenarios.filter((scenario) => scenario.featureId === feature.id).flatMap((scenario) => evidenceItems(scenario.evidence).map((item) => item.path))))],
+    evidencePaths: [...new Set(manualFeatures.flatMap((feature) => manualChangeScenarios.filter((scenario) => scenario.featureId === feature.id).flatMap((scenario) => evidenceItems(scenario.evidence).map((item) => item.path))))],
     groupLabel: "人工维护",
   }] : [];
-  const changes = [...manualChanges, ...releaseChanges].slice(0, 5);
 
-  const attentionCandidates = [
-    ...input.features.filter((feature) => feature.staleSince).map((feature) => ({ featureName: feature.name, label: displayName(feature.name), source: feature.source, reason: "相关功能或证据发生变化，需要重新评估" })),
-    ...focusScenarios.filter((scenario) => scenario.staleSince).map((scenario) => ({ featureName: input.features.find((feature) => feature.id === scenario.featureId)?.name ?? "", label: displayName(input.features.find((feature) => feature.id === scenario.featureId)?.name ?? ""), source: scenario.source, reason: "相关场景或证据发生变化，需要重新评估" })),
-  ];
-  const attention = attentionCandidates.filter((item) => item.source === "manual" || HIGH_RISK.test(item.featureName)).slice(0, 3).map((item) => ({ featureName: item.label, reason: item.reason }));
-  // 组织用父节点（有子级的功能）是业务域容器，不进入普通「需要确认」列表；原始功能和场景仍按原规则处理。
-  const parentIdSet = new Set(input.features.filter((feature) => feature.parentId !== null && input.features.some((parent) => parent.id === feature.parentId)).map((feature) => feature.parentId));
-  const confirmations = [...input.features.filter((feature) => !feature.verifiedAt && !parentIdSet.has(feature.id)).map((feature) => ({ featureName: displayName(feature.name), reason: "尚未人工确认" })), ...focusScenarios.filter((scenario) => !scenario.verifiedAt).map((scenario) => ({ featureName: displayName(input.features.find((feature) => feature.id === scenario.featureId)?.name ?? ""), reason: "尚未人工确认" }))].filter((item) => item.featureName).slice(0, 3);
-
-  return { changes, attention, confirmations, emptyAttention: attention.length === 0 && confirmations.length === 0 };
+  return { changes: [...manualChanges, ...releaseChanges].slice(0, 5) };
 }

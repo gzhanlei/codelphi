@@ -199,8 +199,7 @@ export function applyReviewDecisions(
 ) {
   const analysis = structuredClone(inputAnalysis);
   const reviewQueue = { ...structuredClone(inputQueue), decisions: [...decisions] };
-  const verification: Array<Record<string, unknown>> = [];
-  const appendScenario = (featureName: string, summary: string, scenario: Awaited<ReturnType<typeof analyzeWithAI>>["features"][number]["scenarios"][number], decision: ReviewDecision & { changeOrigin: string }) => {
+  const appendScenario = (featureName: string, summary: string, scenario: Awaited<ReturnType<typeof analyzeWithAI>>["features"][number]["scenarios"][number]) => {
     let feature = analysis.features.find((candidate) => candidate.name === featureName);
     if (!feature) {
       feature = { name: featureName, summary, scenarios: [] };
@@ -210,56 +209,24 @@ export function applyReviewDecisions(
       throw new Error(`Review would create another identity collision: ${featureName} ${scenario.reference}`);
     }
     feature.scenarios.push(scenario);
-    verification.push({
-      featureName,
-      reference: scenario.reference,
-      state: "unverified",
-      source: decision.reviewedBy,
-      reviewedAt: decision.reviewedAt,
-      rationale: decision.rationale,
-      changeOrigin: decision.changeOrigin,
-    });
   };
 
   for (const decision of decisions) {
     if (decision.type === "promote_candidate") {
-      appendScenario(decision.targetFeature.name, decision.targetFeature.summary, decision.scenarios[0], decision);
-      for (const scenario of decision.scenarios.slice(1)) appendScenario(decision.targetFeature.name, decision.targetFeature.summary, scenario, decision);
+      appendScenario(decision.targetFeature.name, decision.targetFeature.summary, decision.scenarios[0]);
+      for (const scenario of decision.scenarios.slice(1)) appendScenario(decision.targetFeature.name, decision.targetFeature.summary, scenario);
       reviewQueue.newBehaviorCandidates = reviewQueue.newBehaviorCandidates.filter((candidate) => candidate.featureName !== decision.candidateFeatureName);
     } else if (decision.type === "reject_candidate") {
       reviewQueue.newBehaviorCandidates = reviewQueue.newBehaviorCandidates.filter((candidate) => candidate.featureName !== decision.candidateFeatureName);
     } else {
-      appendScenario(decision.targetFeatureName, decision.targetFeatureName, decision.scenario, decision);
+      appendScenario(decision.targetFeatureName, decision.targetFeatureName, decision.scenario);
       reviewQueue.identityCollisions = reviewQueue.identityCollisions.filter((candidate) =>
         candidate.featureName !== decision.featureName || candidate.reference !== decision.reference,
       );
     }
   }
   reviewQueue.status = reviewQueue.identityCollisions.length + reviewQueue.newBehaviorCandidates.length > 0 ? "pending" : "resolved";
-  return { analysis, reviewQueue, verification };
-}
-
-export interface VerificationRecord {
-  state: "unverified" | "verified" | "stale-verified";
-  specVersionId?: number;
-  commitSha?: string;
-  verifiedAt?: string;
-  verifiedBy?: string;
-}
-
-export function transitionVerification(
-  baseline: VerificationRecord | null,
-  change: "unchanged" | "behavior_changed" | "new" | "identity_collision" | "tree_revert",
-) {
-  const history = baseline ? [baseline] : [];
-  if (change === "unchanged" && baseline) return { current: baseline, history };
-  if (change === "new" || change === "identity_collision" || !baseline) {
-    return { current: { state: "unverified" as const }, history };
-  }
-  return {
-    current: { state: baseline.state === "unverified" ? "unverified" as const : "stale-verified" as const },
-    history,
-  };
+  return { analysis, reviewQueue };
 }
 
 export async function runSemanticWindow(options: RunSemanticWindowOptions) {

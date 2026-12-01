@@ -108,7 +108,7 @@ export const MCP_TOOLS: McpToolDef[] = [
   { name: "reconcile_release", description: "按 stableKey（名称级）与 evidence paths 对账发布意图；纯重构用 expectNoChange 声明提交级零变化并核验前后身份、语义与 afterSha 证据，返回 missing/unexpected/重复信号与 verdict，不返回完整 before/after", inputSchema: { type: "object", properties: { slug: { type: "string" }, releaseId: { type: "number" }, expectNoChange: { type: "boolean" }, expectedIntents: { type: "array", items: { type: "object", properties: { stableKey: { type: "string" }, paths: { type: "array", items: { type: "string" } }, note: { type: "string" } } } } }, required: ["slug", "releaseId"] } },
   { name: "get_feedback", description: "读取反馈的裁决、corrective analysis 与独立 verification 状态；不推断修复或复验", inputSchema: { type: "object", properties: { slug: { type: "string" }, feedbackId: { type: "number" } }, required: ["slug", "feedbackId"] } },
   { name: "wait_for_release", description: "按 after_sha 等待最新分析尝试与 release 持久化；最长 60 秒，timeout 不等于 failed", inputSchema: { type: "object", properties: { slug: { type: "string" }, sha: { type: "string" }, timeoutSeconds: { type: "number" }, pollSeconds: { type: "number" } }, required: ["slug", "sha"] } },
-  { name: "get_knowledge_health", description: "知识健康事实统计（漂移清单/核实覆盖/回归四态/维护分布；无综合分、无 Bus Factor）", inputSchema: { type: "object", properties: { slug: { type: "string" } }, required: ["slug"] } },
+  { name: "get_knowledge_health", description: "知识健康机器事实（最新发布回归四态与人工编辑归因；无综合分、无 Bus Factor）", inputSchema: { type: "object", properties: { slug: { type: "string" } }, required: ["slug"] } },
   { name: "get_feature_connections", description: "功能间的确定性连接（共享证据文件面；每条带依据文件清单，无 LLM 推断）。可选 path=只看以该文件为证据的功能邻域；可选 feature=稳定键，只返回该功能的连接", inputSchema: { type: "object", properties: { slug: { type: "string" }, path: { type: "string" }, feature: { type: "string" } }, required: ["slug"] } },
   { name: "get_digest", description: "最近一期周期行为摘要（滚动 7 天分桶：support/sales/marketing；无则返回空）", inputSchema: { type: "object", properties: { slug: { type: "string" } }, required: ["slug"] } },
   { name: "send_feedback", description: "发现账本与代码不符时上报（只写反馈表，无其他写权限）：带三要素——哪个场景、哪份证据、代码实际行为，由 AI 裁决管线自动核实处置（确认缺陷即触发修复性重建，误报驳回），仅证据不足的进入人工队列", inputSchema: { type: "object", properties: { slug: { type: "string" }, kind: { type: "string", enum: ["bug", "question", "suggestion"] }, message: { type: "string" }, regressionStableKey: { type: "string" } }, required: ["slug", "kind", "message"] } },
@@ -612,11 +612,11 @@ async function callTool(runtime: McpRuntime, name: string, args: Record<string, 
 
   if (name === "get_knowledge_health") {
     const [features, scenarios] = await Promise.all([
-      queryRows<{ id: number; name: string; staleSince: Date | null; verifiedAt: Date | null; lastEditedBy: string | null; lastEditedAt: Date | null }>(
-        execute("SELECT id, name, stale_since AS staleSince, verified_at AS verifiedAt, last_edited_by AS lastEditedBy, last_edited_at AS lastEditedAt FROM features WHERE product_id = ? AND active = 1", [product.id]),
+      queryRows<{ lastEditedBy: string | null; lastEditedAt: Date | null }>(
+        execute("SELECT last_edited_by AS lastEditedBy, last_edited_at AS lastEditedAt FROM features WHERE product_id = ? AND active = 1", [product.id]),
       ),
-      queryRows<{ id: number; featureId: number; reference: string; staleSince: Date | null; verifiedAt: Date | null; lastEditedBy: string | null; lastEditedAt: Date | null }>(
-        execute("SELECT s.id, s.feature_id AS featureId, s.reference, s.stale_since AS staleSince, s.verified_at AS verifiedAt, s.last_edited_by AS lastEditedBy, s.last_edited_at AS lastEditedAt FROM scenarios s JOIN features f ON f.id = s.feature_id WHERE f.product_id = ? AND s.active = 1 AND f.active = 1", [product.id]),
+      queryRows<{ lastEditedBy: string | null; lastEditedAt: Date | null }>(
+        execute("SELECT s.last_edited_by AS lastEditedBy, s.last_edited_at AS lastEditedAt FROM scenarios s JOIN features f ON f.id = s.feature_id WHERE f.product_id = ? AND s.active = 1 AND f.active = 1", [product.id]),
       ),
     ]);
     return { report: buildKnowledgeHealth({ features, scenarios, regressionTasks: await loadRegressionTasks(product.id, execute) }) };

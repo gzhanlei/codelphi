@@ -35,7 +35,7 @@ const MCP_GUIDE_TOOL_GROUPS: Record<"zh" | "en", GuideToolGroup[]> = {
       { name: "wait_for_release", desc: "等待某次提交的分析与发布落库" },
     ] },
     { heading: "知识与摘要", tools: [
-      { name: "get_knowledge_health", desc: "漂移、核实覆盖与回归状态" },
+      { name: "get_knowledge_health", desc: "回归状态与人工编辑归因" },
       { name: "get_feature_connections", desc: "功能间的共享证据连接" },
       { name: "get_digest", desc: "最近一期周期行为摘要" },
     ] },
@@ -61,7 +61,7 @@ const MCP_GUIDE_TOOL_GROUPS: Record<"zh" | "en", GuideToolGroup[]> = {
       { name: "wait_for_release", desc: "Wait for analysis and release persistence for a commit" },
     ] },
     { heading: "Knowledge & digests", tools: [
-      { name: "get_knowledge_health", desc: "Drift, verification coverage and regression states" },
+      { name: "get_knowledge_health", desc: "Regression states and manual-edit attribution" },
       { name: "get_feature_connections", desc: "Shared-evidence connections between features" },
       { name: "get_digest", desc: "Latest periodic behavior digest" },
     ] },

@@ -120,33 +120,3 @@ export function scenarioFilterCount(scenarios: ScenarioRow[], category?: Scenari
 export function featureSourceLabel(source: "generated" | "manual", locale: UiLocale = "zh-CN") {
   return source === "manual" ? pick(locale, SPEC_EDITOR.sourceManual) : pick(locale, SPEC_EDITOR.sourceGenerated);
 }
-
-// P1 核实状态：由 verified_at × stale_since 推导（不存状态列，见 docs/spec-verification-lifecycle-design.md）。
-export type VerificationState = "unverified" | "verified" | "stale-verified";
-
-export const verificationLabels: Record<VerificationState, string> = { unverified: "未核实", verified: "已核实", "stale-verified": "待重新核实" };
-
-const verificationEntries: Record<VerificationState, LocaleEntry> = {
-  unverified: SPEC_EDITOR.verificationUnverified,
-  verified: SPEC_EDITOR.verificationVerified,
-  "stale-verified": SPEC_EDITOR.verificationStale,
-};
-
-/** 按 locale 取核实状态标签（缺省 zh-CN 与 verificationLabels 一致）。 */
-export function verificationLabel(state: VerificationState, locale: UiLocale = "zh-CN") {
-  return pick(locale, verificationEntries[state]);
-}
-
-export function verificationState(item: { verifiedAt?: Date | string | null; staleSince?: Date | string | null }): VerificationState {
-  if (!item.verifiedAt) return "unverified";
-  return item.staleSince ? "stale-verified" : "verified";
-}
-
-export function verificationMatches(item: { verifiedAt?: Date | string | null; staleSince?: Date | string | null }, filter: string) {
-  return filter === "all" || verificationState(item) === filter;
-}
-
-/** 漂移横幅的跳转目标：优先第一个过时功能，否则第一个过时场景所在的功能（核实入口在其详情页）。 */
-export function driftTargetFeatureId(features: FeatureRow[], scenarios: ScenarioRow[]) {
-  return features.find((feature) => feature.staleSince)?.id ?? scenarios.find((scenario) => scenario.staleSince)?.featureId;
-}

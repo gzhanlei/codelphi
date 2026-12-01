@@ -74,23 +74,19 @@ async function queryByIds<T>(ids: number[], query: string) {
   return rows as T[];
 }
 
-const SCENARIO_SELECT = "SELECT id, feature_id AS featureId, reference, context, action, outcome, category, step_order AS step, source, evidence, stale_since AS staleSince, stale_change_id AS staleChangeId, verified_at AS verifiedAt, verified_by AS verifiedBy, last_edited_by AS lastEditedBy, last_edited_at AS lastEditedAt FROM scenarios";
+const SCENARIO_SELECT = "SELECT id, feature_id AS featureId, reference, context, action, outcome, category, step_order AS step, source, evidence, last_edited_by AS lastEditedBy, last_edited_at AS lastEditedAt FROM scenarios";
 
 async function loadScenarios(features: FeatureRow[]) {
   if (features.length === 0) return [] as ScenarioRow[];
   return queryByIds<ScenarioRow>(features.map((feature) => feature.id), `${SCENARIO_SELECT} WHERE active = 1 AND feature_id IN ({{placeholders}}) ORDER BY reference`);
 }
 
-async function loadFocusScenarios(features: FeatureRow[], manualFeatureIds: number[]) {
-  const featureIds = features.map((feature) => feature.id);
-  if (featureIds.length === 0) return [] as ScenarioRow[];
-  const placeholders = featureIds.map(() => "?").join(",");
-  const manualPlaceholders = manualFeatureIds.map(() => "?").join(",");
-  const conditions = ["stale_since IS NOT NULL", "verified_at IS NULL"];
-  if (manualFeatureIds.length > 0) conditions.push(`feature_id IN (${manualPlaceholders})`);
+async function loadManualChangeScenarios(manualFeatureIds: number[]) {
+  if (manualFeatureIds.length === 0) return [] as ScenarioRow[];
+  const placeholders = manualFeatureIds.map(() => "?").join(",");
   const [rows] = await getDb().execute(
-    `${SCENARIO_SELECT} WHERE active = 1 AND feature_id IN (${placeholders}) AND (${conditions.join(" OR ")}) ORDER BY reference`,
-    [...featureIds, ...manualFeatureIds],
+    `${SCENARIO_SELECT} WHERE active = 1 AND feature_id IN (${placeholders}) ORDER BY reference`,
+    manualFeatureIds,
   );
   return rows as ScenarioRow[];
 }
@@ -346,7 +342,7 @@ export async function getProductDetails(slug: string, organizationId?: number, o
      JOIN repositories repo ON repo.id = r.repository_id WHERE repo.product_id = ? ORDER BY r.created_at DESC LIMIT 1`,
     [product.id],
   );
-  const [featureRows] = await db.execute("SELECT id, name, display_name AS displayName, summary, parent_id AS parentId, source, stale_since AS staleSince, stale_change_id AS staleChangeId, verified_at AS verifiedAt, verified_by AS verifiedBy, last_edited_by AS lastEditedBy, last_edited_at AS lastEditedAt, created_at AS createdAt FROM features WHERE product_id = ? AND active = 1 ORDER BY name", [product.id]);
+  const [featureRows] = await db.execute("SELECT id, name, display_name AS displayName, summary, parent_id AS parentId, source, last_edited_by AS lastEditedBy, last_edited_at AS lastEditedAt, created_at AS createdAt FROM features WHERE product_id = ? AND active = 1 ORDER BY name", [product.id]);
   const [releaseRows, countRows] = await Promise.all([
     db.execute(`${RELEASE_SELECT} ${RELEASE_FROM} ORDER BY r.committed_at DESC LIMIT ?`, [product.id, RELEASE_PAGE_SIZE]),
     db.execute("SELECT COUNT(*) AS total FROM releases WHERE product_id = ?", [product.id]),
@@ -371,7 +367,7 @@ export async function getProductDetails(slug: string, organizationId?: number, o
   const lightScenarios = view === "overview";
   // 懒加载（spec 视图）：工作台一次只渲染选中功能的场景（+直接子功能的实现分布），
   // 功能树切换是 next/link 软导航重新渲染，因此服务端只需随选中功能下发明细；
-  // focusScenarios（stale+未核实子集）随页下发，供页头 drift 横幅定位「去核实」目标。
+  // 总览只补充近期人工维护功能的场景，供人工维护变化卡汇总证据路径。
   const specSelectedFeature = view === "spec" ? selectFeature(features, options.featureId) : undefined;
   const specDetailFeatures = specSelectedFeature
     ? [specSelectedFeature, ...features.filter((feature) => feature.parentId === specSelectedFeature.id)]
@@ -379,24 +375,22 @@ export async function getProductDetails(slug: string, organizationId?: number, o
   let scenarioCountByFeature: Record<number, number> = {};
   let scenarioTotal = 0;
   let scenarioManual = 0;
-  let scenarioDrift = 0;
   let scenarioEvidencePaths: number | undefined = undefined;
   const latestRelease = releases[0];
   const manualFeatureIds = latestRelease ? features.filter((feature) => feature.lastEditedAt && new Date(feature.lastEditedAt) >= latestRelease.committedAt).map((feature) => feature.id) : [];
-  const [scenarios, focusScenarios, changes, reviewedChanges, behaviorChanges, behavioralReleaseIds, regressionTasks, foldedChanges] = await Promise.all([
+  const [scenarios, manualChangeScenarios, changes, reviewedChanges, behaviorChanges, behavioralReleaseIds, regressionTasks, foldedChanges] = await Promise.all([
     lightScenarios ? (async () => {
       const featureIds = features.map((feature) => feature.id);
       if (featureIds.length === 0) return [] as ScenarioRow[];
       const placeholders = featureIds.map(() => "?").join(",");
       const [countRows] = await db.execute(
-        `SELECT feature_id AS featureId, COUNT(*) AS n, SUM(source = 'manual') AS manual, SUM(stale_since IS NOT NULL) AS stale FROM scenarios WHERE active = 1 AND feature_id IN (${placeholders}) GROUP BY feature_id`,
+        `SELECT feature_id AS featureId, COUNT(*) AS n, SUM(source = 'manual') AS manual FROM scenarios WHERE active = 1 AND feature_id IN (${placeholders}) GROUP BY feature_id`,
         featureIds,
       );
-      for (const row of countRows as Array<{ featureId: number; n: number; manual: number; stale: number }>) {
+      for (const row of countRows as Array<{ featureId: number; n: number; manual: number }>) {
         scenarioCountByFeature[Number(row.featureId)] = Number(row.n);
         scenarioTotal += Number(row.n);
         scenarioManual += Number(row.manual);
-        scenarioDrift += Number(row.stale);
       }
       // journeys 步骤引用的场景完整行（理解层视图解析步骤文字与证据）
       // 与理解层加载同一 best-effort 口径：表尚未创建或读取失败按「无 journeys」处理。
@@ -443,7 +437,7 @@ export async function getProductDetails(slug: string, organizationId?: number, o
       );
       return refRows as ScenarioRow[];
     })() : view === "spec" ? timed("loadScenarios 选中功能", () => loadScenarios(specDetailFeatures)) : timed("loadScenarios 全量", () => loadScenarios(features)),
-    lightScenarios || view === "spec" ? loadFocusScenarios(features, manualFeatureIds) : Promise.resolve(undefined),
+    lightScenarios ? loadManualChangeScenarios(manualFeatureIds) : Promise.resolve(undefined),
     view === "spec" ? Promise.resolve([]) : timed("loadChanges", () => loadChanges(loadReleaseOnlyData ? detailReleases : releases)),
     loadReleaseOnlyData ? timed("loadReviewedChanges", () => loadReviewedChanges(detailReleases)) : Promise.resolve([]),
     timed("loadBehaviorChanges", () => loadBehaviorChanges(behaviorReleaseIds)),
@@ -519,7 +513,7 @@ export async function getProductDetails(slug: string, organizationId?: number, o
     featureFlows,
     featureFlowErrors,
     scenarios: scenarios.map((scenario) => ({ ...scenario, evidence: decorateEvidence(scenario.evidence, source) })),
-    focusScenarios: focusScenarios?.map((scenario) => ({ ...scenario, evidence: decorateEvidence(scenario.evidence, source) })),
+    manualChangeScenarios: manualChangeScenarios?.map((scenario) => ({ ...scenario, evidence: decorateEvidence(scenario.evidence, source) })),
     releases: releases.map((release) => ({ ...release, stats: releaseStats?.get(release.id) })),
     releaseTotal,
     changes: changes.map((change) => ({ ...change, evidence: decorateEvidence(change.evidence, source) })),
@@ -532,7 +526,6 @@ export async function getProductDetails(slug: string, organizationId?: number, o
     completeness,
     scenarioStats: lightScenarios ? { total: scenarioTotal, manual: scenarioManual, countByFeature: scenarioCountByFeature } : undefined,
     evidencePathCount: scenarioEvidencePaths,
-    driftCount: features.filter((feature) => feature.staleSince).length + (lightScenarios ? scenarioDrift : scenarios.filter((scenario) => scenario.staleSince).length),
   };
 }
 

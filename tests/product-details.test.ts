@@ -283,25 +283,27 @@ describe("product detail view profiles", () => {
     expect(details?.behavioralReleaseIds).toEqual([6, 5]);
   });
 
-  it("keeps drift, focus and evidence totals when no journey references a scenario", async () => {
-    const staleScenario = { id: 7, featureId: 5, reference: "ER-1", context: "c", action: "a", outcome: "o", category: "error", source: "manual", evidence: [{ path: "lib/login.ts" }], staleSince: new Date("2026-11-03T00:00:00Z"), verifiedAt: new Date("2026-11-01T00:00:00Z") };
+  it("keeps manual-change evidence and evidence totals when no journey references a scenario", async () => {
+    const manualScenario = { id: 7, featureId: 5, reference: "ER-1", context: "c", action: "a", outcome: "o", category: "error", source: "manual", evidence: [{ path: "lib/login.ts" }] };
     execute.mockImplementation(async (sql: string = "") => {
       if (sql.includes("FROM products")) return [[product]];
       if (sql.includes("FROM repositories")) return [[{ provider: "github", owner: "gzhanlei", name: "codelphi", defaultBranch: "main" }]];
       if (sql.includes("FROM analysis_runs")) return [[{ status: "succeeded", errorMessage: null }]];
-      if (sql.includes("FROM features")) return [[{ id: 5, name: "Login", summary: "OAuth", parentId: null, source: "generated" }]];
+      if (sql.includes("FROM features")) return [[{ id: 5, name: "Login", summary: "OAuth", parentId: null, source: "manual", lastEditedAt: new Date("2026-11-02T00:00:00Z") }]];
       if (sql.includes("FROM releases")) return [[{ id: 6, title: "v1", summary: "Release", sha: "abc", url: "", committedAt: new Date("2026-11-01T00:00:00Z"), specVersionId: 3 }]];
-      if (sql.includes("COUNT(*) AS n")) return [[{ featureId: 5, n: 1, manual: 1, stale: 1 }]];
-      if (sql.includes("stale_since IS NOT NULL OR verified_at IS NULL")) return [[staleScenario]];
-      if (sql.includes("SELECT evidence FROM scenarios")) return [[{ evidence: staleScenario.evidence }]];
+      if (sql.includes("COUNT(*) AS n")) return [[{ featureId: 5, n: 1, manual: 1 }]];
+      if (sql.includes("SELECT evidence FROM scenarios")) return [[{ evidence: manualScenario.evidence }]];
+      if (sql.includes("SELECT id, feature_id AS featureId")) return [[manualScenario]];
       return [[]];
     });
 
     const details = await getProductDetails("radar", 7, { view: "overview" });
     expect(details?.scenarios).toEqual([]);
-    expect(details?.driftCount).toBe(1);
-    expect(details?.focusScenarios).toEqual([expect.objectContaining({ id: 7, staleSince: staleScenario.staleSince })]);
+    expect(details?.manualChangeScenarios).toEqual([expect.objectContaining({ id: 7 })]);
     expect(details?.evidencePathCount).toBe(1);
+    expect(details).not.toHaveProperty("driftCount");
+    expect(details).not.toHaveProperty("focusScenarios");
+    expect(execute.mock.calls.some(([sql]) => /stale_since|verified_at/.test(String(sql)))).toBe(false);
   });
 
   it("uses the presentation's whitespace normalization when loading journey scenario rows", async () => {
@@ -375,7 +377,6 @@ describe("product detail view profiles", () => {
       if (sql.includes("FROM releases")) return [[{ id: 6, title: "v1", summary: "Release", sha: "abc", url: "", committedAt: new Date("2026-11-01T00:00:00Z"), specVersionId: 3 }]];
       if (sql.includes("FROM scenarios")) return [[{ id: 7, featureId: 6, reference: "HP-1", context: "c", action: "a", outcome: "o", category: "happy", source: "generated", evidence: [] }]];
       if (sql.includes("COUNT(*) AS n")) return [[]];
-      if (sql.includes("stale_since IS NOT NULL OR verified_at IS NULL")) return [[]];
       if (sql.includes("SELECT evidence FROM scenarios")) return [[]];
       return [[]];
     });
@@ -385,8 +386,8 @@ describe("product detail view profiles", () => {
     expect(scenarioQuery?.[1]).toEqual([5, 6]);
     expect(details?.scenarios).toHaveLength(1);
     expect(details?.scenarios[0].featureId).toBe(6);
-    // focusScenarios（stale/未核实子集）随页下发，drift 横幅的目标定位不依赖全量场景
-    expect(execute.mock.calls.some(([sql, params]) => String(sql).includes("stale_since IS NOT NULL OR verified_at IS NULL") && (params as number[]).includes(5) && (params as number[]).includes(7))).toBe(true);
+    expect(details?.manualChangeScenarios).toBeUndefined();
+    expect(execute.mock.calls.some(([sql]) => /stale_since|verified_at/.test(String(sql)))).toBe(false);
   });
 
   it("overview restricts every regression task query to the latest release", async () => {

@@ -21,7 +21,6 @@ const details = {
   changes: [],
   behaviorChanges: [],
   foldedChanges: [],
-  driftCount: 0,
   coverage: null,
   architecture: undefined,
   regressionTasks: [],

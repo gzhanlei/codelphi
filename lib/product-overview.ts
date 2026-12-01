@@ -16,8 +16,8 @@ interface ProductOverviewInput {
   productBase: string;
   features: FeatureRow[];
   scenarios: ScenarioRow[];
-  /** 总览轻量形态下，focus 与漂移跳转所需的过时、未确认和近期人工维护场景。 */
-  focusScenarios?: ScenarioRow[];
+  /** 总览轻量形态下，近期人工维护功能的场景，供人工维护变化卡汇总证据路径。 */
+  manualChangeScenarios?: ScenarioRow[];
   /** 场景统计（overview 视图的轻量口径）：调用方按视图裁剪场景行后，计数从这里取而不是从行数组派生。 */
   scenarioStats?: { total: number; manual: number; countByFeature: Record<number, number> };
   /** 全部场景证据的去重路径数（overview 只展示这个数字，不需要路径明细）。 */

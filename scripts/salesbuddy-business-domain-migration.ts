@@ -7,7 +7,7 @@ import { databaseConfig } from "../lib/database-config";
 /**
  * SalesBuddy 业务域一次性迁移（计划文档：docs/superpowers/plans/2026-11-17-salesbuddy-business-domains.md）。
  * 只做两件事：人工确认的 6 个业务父节点（source='manual'）+ 22 个子功能只改 parent_id。
- * 原功能 id/name/display_name/summary/source/核实状态/编辑归因/场景/证据/发布历史全部不动；
+ * 原功能 id/name/display_name/summary/source/编辑归因/场景/证据/发布历史全部不动；
  * 23 个技术/运维功能保持 parent_id=NULL，只留在完整规格。
  * 用法：npx tsx scripts/salesbuddy-business-domain-migration.ts --product salesbuddy [--apply]
  * 无 --apply 只输出计划（dry-run）；生产写入必须先 dry-run、人工审阅并生成备份。
@@ -47,8 +47,6 @@ export interface MigrationFeatureRow {
   parentId: number | null;
   source: string;
   active: number;
-  verifiedAt?: Date | string | null;
-  verifiedBy?: string | null;
   lastEditedAt?: Date | string | null;
   lastEditedBy?: string | null;
 }
@@ -68,7 +66,7 @@ export interface MigrationPlan {
   kept: Array<{ featureId: number; featureName: string; targetDomainKey: string }>;
   ungrouped: Array<{ id: number; name: string }>;
   /** 每个子功能的当前值快照（回滚依据）。 */
-  snapshot: Record<number, { parentId: number | null; source: string; verifiedAt: unknown; verifiedBy: string | null; lastEditedAt: unknown; lastEditedBy: string | null }>;
+  snapshot: Record<number, { parentId: number | null; source: string; lastEditedAt: unknown; lastEditedBy: string | null }>;
   errors: string[];
 }
 
@@ -140,7 +138,7 @@ export function planBusinessDomainMigration(features: MigrationFeatureRow[], dom
     snapshot: Object.fromEntries(
       domains.flatMap((domain) => domain.featureIds).concat(ungroupedIds).map((id) => {
         const featureRow = byId.get(id)!;
-        return [id, { parentId: featureRow.parentId, source: featureRow.source, verifiedAt: featureRow.verifiedAt ?? null, verifiedBy: featureRow.verifiedBy ?? null, lastEditedAt: featureRow.lastEditedAt ?? null, lastEditedBy: featureRow.lastEditedBy ?? null }];
+        return [id, { parentId: featureRow.parentId, source: featureRow.source, lastEditedAt: featureRow.lastEditedAt ?? null, lastEditedBy: featureRow.lastEditedBy ?? null }];
       }),
     ),
     errors: [],
@@ -195,7 +193,7 @@ async function loadProductId(connection: MigrationConnection, productSlug: strin
 async function loadFeatures(connection: MigrationConnection, productId: number): Promise<MigrationFeatureRow[]> {
   return rowsOf<MigrationFeatureRow>(
     await connection.execute(
-      "SELECT id, name, summary, parent_id AS parentId, source, active, verified_at AS verifiedAt, verified_by AS verifiedBy, last_edited_at AS lastEditedAt, last_edited_by AS lastEditedBy FROM features WHERE product_id = ? AND active = 1",
+      "SELECT id, name, summary, parent_id AS parentId, source, active, last_edited_at AS lastEditedAt, last_edited_by AS lastEditedBy FROM features WHERE product_id = ? AND active = 1",
       [productId],
     ),
   );
@@ -293,7 +291,7 @@ interface BackupFile {
   productSlug: string;
   createdAt: string;
   domains: Array<{ key: string; name: string; summary: string }>;
-  children: Array<{ id: number; name: string; fromParentId: number | null; targetDomainName: string; source: string; verifiedAt: unknown; verifiedBy: string | null; lastEditedAt: unknown; lastEditedBy: string | null }>;
+  children: Array<{ id: number; name: string; fromParentId: number | null; targetDomainName: string; source: string; lastEditedAt: unknown; lastEditedBy: string | null }>;
 }
 
 function fail(productSlug: string, errors: string[]): MigrationRunResult {
@@ -310,7 +308,7 @@ async function applyMigration(connection: MigrationConnection, productId: number
     domains: domains.map((domain) => ({ key: domain.key, name: domain.name, summary: domain.summary })),
     children: plan.moves.map((move) => {
       const snapshot = plan.snapshot[move.featureId];
-      return { id: move.featureId, name: move.featureName, fromParentId: move.fromParentId, targetDomainName: domains.find((domain) => domain.key === move.targetDomainKey)!.name, source: snapshot.source, verifiedAt: snapshot.verifiedAt, verifiedBy: snapshot.verifiedBy, lastEditedAt: snapshot.lastEditedAt, lastEditedBy: snapshot.lastEditedBy };
+      return { id: move.featureId, name: move.featureName, fromParentId: move.fromParentId, targetDomainName: domains.find((domain) => domain.key === move.targetDomainKey)!.name, source: snapshot.source, lastEditedAt: snapshot.lastEditedAt, lastEditedBy: snapshot.lastEditedBy };
     }),
   };
   fs.mkdirSync(backupDir, { recursive: true });

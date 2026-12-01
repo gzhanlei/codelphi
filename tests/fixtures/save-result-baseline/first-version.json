@@ -221,12 +221,6 @@
   ]
  },
  {
-  "sql": "SELECT id, entity_type AS entityType, feature_key AS featureKey, scenario_reference AS scenarioReference FROM spec_changes WHERE spec_version_id = ?",
-  "params": [
-   1
-  ]
- },
- {
   "sql": "INSERT INTO analysis_coverage_receipts\n      (spec_version_id, impl_files_assembled, impl_files_total, impl_bytes_assembled, impl_bytes_total, coverage_ratio, partitions_used, partitions_capped, diff_total_paths, diff_selected_paths, diff_omitted_paths)\n     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   "params": [
    1,
@@ -255,7 +249,7 @@
   ]
  },
  {
-  "sql": "INSERT INTO features (product_id, name, summary, source, active, identity_key)\n     VALUES (?, ?, ?, 'generated', 1, ?)\n     ON DUPLICATE KEY UPDATE\n       id = LAST_INSERT_ID(id),\n       summary = IF(source = 'generated', VALUES(summary), summary),\n       verified_at = IF(source = 'generated' AND summary <> VALUES(summary), NULL, verified_at),\n       verified_by = IF(source = 'generated' AND summary <> VALUES(summary), NULL, verified_by),\n       active = IF(source = 'generated', 1, active),\n       identity_key = COALESCE(features.identity_key, VALUES(identity_key))",
+  "sql": "INSERT INTO features (product_id, name, summary, source, active, identity_key)\n     VALUES (?, ?, ?, 'generated', 1, ?)\n     ON DUPLICATE KEY UPDATE\n       id = LAST_INSERT_ID(id),\n       summary = IF(source = 'generated', VALUES(summary), summary),\n       active = IF(source = 'generated', 1, active),\n       identity_key = COALESCE(features.identity_key, VALUES(identity_key))",
   "params": [
    1,
    "Billing",
@@ -264,7 +258,7 @@
   ]
  },
  {
-  "sql": "INSERT INTO scenarios\n         (feature_id, reference, context, action, outcome, category, step_order, source, active, evidence, identity_key)\n       VALUES (?, ?, ?, ?, ?, ?, ?, 'generated', 1, ?, ?)\n       ON DUPLICATE KEY UPDATE\n         context = IF(source = 'generated', VALUES(context), context),\n         action = IF(source = 'generated', VALUES(action), action),\n         outcome = IF(source = 'generated', VALUES(outcome), outcome),\n         category = IF(source = 'generated', VALUES(category), category),\n         step_order = IF(source = 'generated', VALUES(step_order), step_order),\n         evidence = IF(source = 'generated', VALUES(evidence), evidence),\n         verified_at = IF(source = 'generated' AND (context <> VALUES(context) OR action <> VALUES(action) OR outcome <> VALUES(outcome) OR category <> VALUES(category)), NULL, verified_at),\n         verified_by = IF(source = 'generated' AND (context <> VALUES(context) OR action <> VALUES(action) OR outcome <> VALUES(outcome) OR category <> VALUES(category)), NULL, verified_by),\n         active = IF(source = 'generated', 1, active),\n         identity_key = COALESCE(scenarios.identity_key, VALUES(identity_key))",
+  "sql": "INSERT INTO scenarios\n         (feature_id, reference, context, action, outcome, category, step_order, source, active, evidence, identity_key)\n       VALUES (?, ?, ?, ?, ?, ?, ?, 'generated', 1, ?, ?)\n       ON DUPLICATE KEY UPDATE\n         context = IF(source = 'generated', VALUES(context), context),\n         action = IF(source = 'generated', VALUES(action), action),\n         outcome = IF(source = 'generated', VALUES(outcome), outcome),\n         category = IF(source = 'generated', VALUES(category), category),\n         step_order = IF(source = 'generated', VALUES(step_order), step_order),\n         evidence = IF(source = 'generated', VALUES(evidence), evidence),\n         active = IF(source = 'generated', 1, active),\n         identity_key = COALESCE(scenarios.identity_key, VALUES(identity_key))",
   "params": [
    1,
    "HP-1",
@@ -278,7 +272,7 @@
   ]
  },
  {
-  "sql": "INSERT INTO features (product_id, name, summary, source, active, identity_key)\n     VALUES (?, ?, ?, 'generated', 1, ?)\n     ON DUPLICATE KEY UPDATE\n       id = LAST_INSERT_ID(id),\n       summary = IF(source = 'generated', VALUES(summary), summary),\n       verified_at = IF(source = 'generated' AND summary <> VALUES(summary), NULL, verified_at),\n       verified_by = IF(source = 'generated' AND summary <> VALUES(summary), NULL, verified_by),\n       active = IF(source = 'generated', 1, active),\n       identity_key = COALESCE(features.identity_key, VALUES(identity_key))",
+  "sql": "INSERT INTO features (product_id, name, summary, source, active, identity_key)\n     VALUES (?, ?, ?, 'generated', 1, ?)\n     ON DUPLICATE KEY UPDATE\n       id = LAST_INSERT_ID(id),\n       summary = IF(source = 'generated', VALUES(summary), summary),\n       active = IF(source = 'generated', 1, active),\n       identity_key = COALESCE(features.identity_key, VALUES(identity_key))",
   "params": [
    1,
    "Login",
@@ -287,7 +281,7 @@
   ]
  },
  {
-  "sql": "INSERT INTO scenarios\n         (feature_id, reference, context, action, outcome, category, step_order, source, active, evidence, identity_key)\n       VALUES (?, ?, ?, ?, ?, ?, ?, 'generated', 1, ?, ?)\n       ON DUPLICATE KEY UPDATE\n         context = IF(source = 'generated', VALUES(context), context),\n         action = IF(source = 'generated', VALUES(action), action),\n         outcome = IF(source = 'generated', VALUES(outcome), outcome),\n         category = IF(source = 'generated', VALUES(category), category),\n         step_order = IF(source = 'generated', VALUES(step_order), step_order),\n         evidence = IF(source = 'generated', VALUES(evidence), evidence),\n         verified_at = IF(source = 'generated' AND (context <> VALUES(context) OR action <> VALUES(action) OR outcome <> VALUES(outcome) OR category <> VALUES(category)), NULL, verified_at),\n         verified_by = IF(source = 'generated' AND (context <> VALUES(context) OR action <> VALUES(action) OR outcome <> VALUES(outcome) OR category <> VALUES(category)), NULL, verified_by),\n         active = IF(source = 'generated', 1, active),\n         identity_key = COALESCE(scenarios.identity_key, VALUES(identity_key))",
+  "sql": "INSERT INTO scenarios\n         (feature_id, reference, context, action, outcome, category, step_order, source, active, evidence, identity_key)\n       VALUES (?, ?, ?, ?, ?, ?, ?, 'generated', 1, ?, ?)\n       ON DUPLICATE KEY UPDATE\n         context = IF(source = 'generated', VALUES(context), context),\n         action = IF(source = 'generated', VALUES(action), action),\n         outcome = IF(source = 'generated', VALUES(outcome), outcome),\n         category = IF(source = 'generated', VALUES(category), category),\n         step_order = IF(source = 'generated', VALUES(step_order), step_order),\n         evidence = IF(source = 'generated', VALUES(evidence), evidence),\n         active = IF(source = 'generated', 1, active),\n         identity_key = COALESCE(scenarios.identity_key, VALUES(identity_key))",
   "params": [
    2,
    "HP-1",
@@ -301,7 +295,7 @@
   ]
  },
  {
-  "sql": "INSERT INTO scenarios\n         (feature_id, reference, context, action, outcome, category, step_order, source, active, evidence, identity_key)\n       VALUES (?, ?, ?, ?, ?, ?, ?, 'generated', 1, ?, ?)\n       ON DUPLICATE KEY UPDATE\n         context = IF(source = 'generated', VALUES(context), context),\n         action = IF(source = 'generated', VALUES(action), action),\n         outcome = IF(source = 'generated', VALUES(outcome), outcome),\n         category = IF(source = 'generated', VALUES(category), category),\n         step_order = IF(source = 'generated', VALUES(step_order), step_order),\n         evidence = IF(source = 'generated', VALUES(evidence), evidence),\n         verified_at = IF(source = 'generated' AND (context <> VALUES(context) OR action <> VALUES(action) OR outcome <> VALUES(outcome) OR category <> VALUES(category)), NULL, verified_at),\n         verified_by = IF(source = 'generated' AND (context <> VALUES(context) OR action <> VALUES(action) OR outcome <> VALUES(outcome) OR category <> VALUES(category)), NULL, verified_by),\n         active = IF(source = 'generated', 1, active),\n         identity_key = COALESCE(scenarios.identity_key, VALUES(identity_key))",
+  "sql": "INSERT INTO scenarios\n         (feature_id, reference, context, action, outcome, category, step_order, source, active, evidence, identity_key)\n       VALUES (?, ?, ?, ?, ?, ?, ?, 'generated', 1, ?, ?)\n       ON DUPLICATE KEY UPDATE\n         context = IF(source = 'generated', VALUES(context), context),\n         action = IF(source = 'generated', VALUES(action), action),\n         outcome = IF(source = 'generated', VALUES(outcome), outcome),\n         category = IF(source = 'generated', VALUES(category), category),\n         step_order = IF(source = 'generated', VALUES(step_order), step_order),\n         evidence = IF(source = 'generated', VALUES(evidence), evidence),\n         active = IF(source = 'generated', 1, active),\n         identity_key = COALESCE(scenarios.identity_key, VALUES(identity_key))",
   "params": [
    2,
    "EC-1",

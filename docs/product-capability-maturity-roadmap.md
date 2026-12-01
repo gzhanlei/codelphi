@@ -37,7 +37,7 @@ CoDelphi 不负责宣称自己理解了整个软件系统，而是负责让团�
 
 | 角色 | 当前场景匹配 | 主要限制 |
 |---|---|---|
-| 产品经理 | 高 | 产品意图与代码事实仍需区分（P1 核实状态） |
+| 产品经理 | 高 | 产品意图与代码事实仍需区分 |
 | 研发人员 | 高 | 影响分析基于证据路径，不是完整依赖分析 |
 | QA | 高 | 影响面与回归工作流尚未打通（P0） |
 | CTO | 中 | 缺乏主动知识发现与组织级洞察（P2）；进展摘要只解决技术进展可见性，不等于管理需求已满足 |
@@ -51,7 +51,7 @@ CoDelphi 不负责宣称自己理解了整个软件系统，而是负责让团�
 | 孤儿分析 run 自动补跑 | ✅ 已实现 | `lib/analysis-recovery.ts`（commit e99f594）、`tests/analysis-recovery.test.ts` |
 | 规格版本链 + 行为 diff | ✅ 已实现 | `lib/spec-versions.ts`、`lib/spec-diff.ts`、`lib/spec-change-view.ts`、migration `002_spec_versions.sql` |
 | 人工修订规格 + manual 保护（自动分析不覆盖） | ✅ 已实现 | `lib/spec-editor-service.ts`（`source='manual'` 语义）、`lib/spec-editor-ui.ts`；行为证据：`tests/spec-editor-persistence.test.ts`、`tests/spec-editor-errors.test.ts`；红线写入 AGENTS.md |
-| 规格漂移追踪（M8） | ✅ 已实现 | `lib/spec-drift.ts`、migration `018_spec_drift.sql`（`stale_since`/`stale_change_id`）；行为证据：`tests/spec-drift.test.ts` |
+| 规格漂移追踪（M8） | 🗑️ 已退役（2026-12-01） | 人工规格的 stale/drift 持久化、读模型与提醒已移除；原 M8 设计仅作历史记录 |
 | 影响面查询（文件路径 → 受影响功能/场景，事前影响，规格页入口；UI 已更名「行为查询」——它交付的是文件实现了哪些产品行为，精确影响由 PR 预演与发布回归任务在知道改动内容后给出） | ✅ 已实现 | `lib/spec-file-index.ts`、`app/api/products/[slug]/impact/route.ts`、`components/impact-query.tsx`（C2，commit 70ba11b + ec37f45；结果可读化 + stable-key 链接修复 af67e94）；行为证据：`tests/impact-query.test.ts`、`tests/impact-preview.test.ts`、`tests/spec-file-index.test.ts` |
 | PR 预演（受影响规格评论到 PR） | ✅ 已实现 | `lib/pr-preview.ts`（`AffectedSpecEntry`、issue comment upsert）；行为证据：`tests/pr-preview.test.ts` |
 | QA 回归清单（逐条勾选 + 标记人 + Markdown 导出） | ✅ 已实现 | 已并入场景级回归任务（见上）；原 `022_regression_items.sql` 变更级清单由 migration 027 迁移并下线（f7b0289 的标记人展示保留于任务模型） |
@@ -65,8 +65,8 @@ CoDelphi 不负责宣称自己理解了整个软件系统，而是负责让团�
 | GitHub App / webhook / 仓库连接 | ✅ 已实现 | `lib/github-app.ts`、`lib/github-webhook.ts`、`lib/github-connections.ts`、migrations `003`/`012`/`013` |
 | 公开只读 demo 页（匿名可用性收敛） | ✅ 已实现 | `lib/public-demo.ts`、migration `025_product_public_demo.sql`、`tests/demo-guard.test.ts`（B3，f12699c） |
 | 影响面 → 回归范围联动（P0） | ✅ 已实现并经生产端到端验收（2026-11-08） | 场景级回归任务：`lib/regression-tasks.ts` + `lib/regression-task-view.ts`、migration `027_regression_tasks.sql`（任务 (release, scenario) 唯一、来源多对多、三类推荐理由、四态验证）、分析事务内生成（`lib/analysis.ts` `ensureRegressionTasks` + `release_files`）、规格页与 Markdown 导出（`components/release-card.tsx`）；行为证据：`tests/regression-tasks.test.ts` 等。生产验收（release 71 / run 100）：4 个改动文件落库、20 条任务分析时生成、5 条 evidence_path 命中精确对应被触碰文件与场景、导出含合并理由 |
-| 规格确认状态（人工核实 ≠ 人工编辑，P1） | ✅ 已实现（2026-11-08） | migration `028_spec_verification.sql`（`verified_at`/`verified_by` + append-only `spec_verifications` 双版本历史）；状态由 `verified_at × stale_since` 推导（不存状态列）；核实动作 `POST /spec/verify`（editor）+ `lib/spec-verification.ts`；编辑清 stale 语义已移除，核实是唯一清 stale 的人工动作；UI：场景卡/功能头三态徽章 + 核实按钮 + 场景工具栏核实筛选；行为证据：`tests/spec-verification.test.ts` 等 8 项。**线上端到端验证待部署后执行** |
-| 知识健康视图（stale 分布 / 验证覆盖 / 维护分布） | ✅ 第一版已实现（2026-11-11，927ad25） | 可冷启动数据：`stale_since`（`product-details.ts:42,91` 已透出）、`regression_items.checked_by`（验证人，`checked_at`）。~~规格编辑归因未持久化~~ **已补齐（migration 064 + `last_edited_by/last_edited_at`，978d60d）**：功能/场景的人工增改删（含软删除）记录编辑者 chandler sub 与时间，自动分析不写；第一版知识健康面板已据此展示维护分布（927ad25），未归因历史编辑如实披露不推断 |
+| 规格确认状态（人工核实，P1） | 🗑️ 已退役（2026-12-01） | 人工规格核实状态、核实 API/UI 及相关读模型已移除；历史设计见 [spec-verification-lifecycle-design.md](spec-verification-lifecycle-design.md) |
+| 知识健康视图（回归四态计数 / 维护归因） | ✅ 已实现 | 仅提供回归任务待验证 / 已通过 / 未通过 / 跳过计数，以及基于 `last_edited_by/last_edited_at` 的规格维护归因；未归因历史编辑如实披露，不提供 drift/stale 或人工核实覆盖 |
 | 多代码托管（M12） | ⚠️ 部分实现 | adapter 抽象已建：`lib/code-hosting/`（`adapter.ts`/`registry.ts`）；仅 `github-provider.ts`，Gitee/GitLab 未实现 |
 | MCP server（M10） | ✅ 已实现 | A1（2026-11-10 上线）：8 只读工具、协议符合性 13/13、越权隔离、返回项带 stable link + 证据 URL（`lib/mcp/server.ts`、`lib/mcp/oauth.ts`、`migrations/055`/`056`）；key 签发 UI + 撤销路由（aa5fff5，`app/api/mcp-keys/*`）此前仅脚本路径 |
 | 发布稿（release notes）发布动线（M11 扩展） | ✅ 已实现（GTM 桥面批次 1，53c267e；生成/发布均为用户主动行为：总览「发布产品」勾选功能 → 合并已选功能全部变化的草稿（按功能分组校对、公开页同功能合并条目）→ 人工发布，aa0c51f→c75e0bd→fd3fb2c 演进；自动预生成已按用户裁决撤回） | 真块级改写（migration 060 `summary_override`）、已发布只读 409、release 归属校验、share_token 重生成不换、公开页 `/share/notes/[token]` 限流 + override 渲染、Markdown 导出、发布卡面板（勾选不自动全选 → 生成 → 校对 → 发布 → 公开链接）；2026-11-11 已部署并生产验证（run 227/228 + 公开页渲染检查）；**自动草稿已演进为全量合并**（aa0c51f，用户裁决） |
@@ -111,6 +111,8 @@ flowchart LR
 - 误报可解释：每条推荐可追溯到证据路径或影响判定依据。
 
 ## P1 · 规格确认状态（知识可信度）
+
+> **已退役（2026-12-01）**：人工规格核实及其 stale/drift 联动已移除。本节仅保留 2026-11-08 的历史设计与实施记录，不代表当前能力或路线。
 
 把「来源 / 时效 / 确认」三个独立维度落到 schema：
 
@@ -168,7 +170,7 @@ stateDiagram-v2
 
 第一版**只展示事实性统计，不做综合健康分数**（产品边界：展示有依据的事实，不创造看起来权威的指标）。
 
-### 数据可用性审计（2026-11-08 代码核实结论）
+### 数据可用性审计（2026-11-08 历史快照；非当前数据契约）
 
 | 指标 | 数据基础 | 判断 |
 |---|---|---|
@@ -176,18 +178,17 @@ stateDiagram-v2
 | 场景验证情况 | `regression_items.checked_by` + `checked_at` | ⚠️ 可做，但依赖 P0 的场景级关联先行（现粒度为 spec_change） |
 | 知识维护分布 | ❌ **规格编辑归因未持久化**：`spec-editor-service.ts` 全部写入不含编辑人，migrations 无归因列；`checked_by` 只证明「谁执行了回归验证」，不证明谁维护规格、谁理解场景、谁负责模块 | ❌ 缺数据基础，列为后续数据模型工作（编辑归因字段 + 编辑历史），**不得通过推断补齐** |
 
-### 第一版展示内容（全部为事实统计）
+### 当前展示内容（全部为事实统计）
 
-- 当前 stale 规格数量；长期 stale 规格列表。
 - 本次发布推荐场景数；已通过 / 未通过 / 待验证 / 跳过的数量（依赖 P0 四态）。
-- 最近一次验证时间。
+- 规格维护归因：编辑者与编辑时间；未归因历史编辑如实披露。
 
 **不做**：验证覆盖率百分比之类的综合口径——「已验证场景数 / 全部场景数」的分母不成立（并非所有场景都需每次发布回归；被推荐但跳过 ≠ 没有测试；历史版本验证记录 ≠ 当前版本仍有效）。综合知识健康分数明确不做。
 
 ### 边界
 
 - **第一版不做 Bus Factor**。「维护记录 ≠ 掌握知识」（产品边界第 5 条）；Bus Factor 需要明确的知识掌握确认机制，后续单独探索。
-- **从已验证的规格和回归记录出发归因，不从 commit 次数推断知识**。前者是已有事实，后者是猜测。
+- **从回归记录与规格维护记录出发归因，不从 commit 次数推断知识**。前者是已有事实，后者是猜测。
 - CTO 场景的整体短板（主动发现）以此起步，与实测走查「CTO 最弱」的结论对应。
 
 ### 验收标准

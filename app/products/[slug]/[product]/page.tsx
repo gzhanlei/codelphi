@@ -29,7 +29,7 @@ import { productBasePath } from "@/lib/product-links";
 import { listProductMembers } from "@/lib/product-members";
 import { readProductDetailsCached, resolvePublicDemoProduct } from "@/lib/public-demo";
 import { featureIdFromParam } from "@/lib/spec-editor-client";
-import { driftTargetFeatureId, featureHref } from "@/lib/spec-editor-ui";
+import { featureHref } from "@/lib/spec-editor-ui";
 import { buildProductOverview, type ProductOverviewData } from "@/lib/product-overview";
 import { getSessionUser } from "@/lib/session";
 import { requireProductAccess } from "@/lib/product-access";
@@ -60,8 +60,6 @@ function ProductPageBody({ productBase, view, mode, featureId, details, overview
   settings?: ReactNode;
   locale?: UiLocale;
 }) {
-  // 漂移横幅直达第一个待核实条目所在功能；核实在规格工作台的功能详情页完成。
-  const driftFeatureId = details.driftCount > 0 ? driftTargetFeatureId(details.features, details.focusScenarios ?? details.scenarios) : undefined;
   return (
     <>
       <div className="page-heading product-heading">
@@ -76,7 +74,6 @@ function ProductPageBody({ productBase, view, mode, featureId, details, overview
         </div>
       </div>
       <RunStatus run={details.latestRun} locale={locale} />
-      {details.driftCount > 0 ? <div className="drift-banner" role="status">⚠️ {details.driftCount}{pick(locale, PRODUCT_PAGE.driftBanner)}{driftFeatureId ? <Link className="drift-banner-link" href={featureHref(driftFeatureId)}>{pick(locale, PRODUCT_PAGE.driftBannerGo)}</Link> : null}</div> : null}
       {showFeedback && details.latestRun?.status === "failed" ? <AnalysisFeedbackButton slug={details.product.slug} /> : null}
       <ProductTabs productBase={productBase} view={view} featureCount={details.features.length} releaseCount={details.releaseTotal} journeyCount={overview.journeyTotal} showSettings={showSettings} locale={locale} />
       {settings}

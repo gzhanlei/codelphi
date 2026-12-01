@@ -26,8 +26,6 @@ const feature: FeatureRow = {
   summary: "使用 OAuth 登录",
   parentId: null,
   source: "manual",
-  verifiedAt: new Date("2026-11-01T00:00:00Z"),
-  verifiedBy: "pm@example.com",
 };
 const scenario: ScenarioRow = {
   id: 21,
@@ -39,8 +37,6 @@ const scenario: ScenarioRow = {
   category: "happy",
   source: "generated",
   evidence: [{ path: "lib/auth.ts", startLine: 12, endLine: 18, url: "https://example.test/auth#L12" }],
-  verifiedAt: new Date("2026-11-01T00:00:00Z"),
-  verifiedBy: "pm@example.com",
 };
 
 function renderSpec(permissions: { canEdit: boolean; isDemo?: boolean }, withFeature = true) {
@@ -81,11 +77,10 @@ function expectReadOnlyActions(html: string) {
 function expectReadContent(html: string) {
   expect(html).toContain('aria-label="搜索规格"');
   expect(html).toContain('aria-label="搜索场景"');
-  expect(html).toContain('aria-label="按核实状态筛选"');
   expect(html).toContain("稳定链接");
   expect(html).toContain("流程图");
   expect(html).toContain("lib/auth.ts:12");
-  expect(html).toContain("verification-badge verified");
+  expect(html).toContain("人工维护");
   expect(html).toContain(">列表</button>");
   expect(html).toContain(">表格</button>");
 }
@@ -122,14 +117,16 @@ describe("product spec workspace read-only SSR", () => {
     expect(html).toContain("＋ 新场景");
     expect(html).toContain(">编辑</button>");
     expect(html).toContain(">删除</button>");
-    expect(html).toContain("重新核实");
+    expect(html).not.toContain("标记已核实");
+    expect(html).not.toContain("重新核实");
+    expect(html).not.toContain("按核实状态筛选");
+    expect(html).not.toContain("verification-badge");
     expect(html).toContain("data-private-history");
     expect(html).toContain("data-private-connections");
   });
 
   it("removes the action column from the read-only scenario table without removing scenario data", () => {
     const html = renderToStaticMarkup(createElement(ScenarioContent, {
-      slug: "codelphi",
       scenarios: [scenario],
       view: "table",
       featureId: feature.id,

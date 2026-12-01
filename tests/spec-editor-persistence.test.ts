@@ -41,7 +41,7 @@ describe("spec editor persistence", () => {
       return [{}];
     });
     await expect(updateFeature(1, { name: "Root", summary: "Updated", parentId: 4 })).resolves.toMatchObject({ id: 1, parentId: 4, source: "manual" });
-    expect(execute).toHaveBeenCalledWith("UPDATE features SET name = ?, display_name = ?, summary = ?, parent_id = ?, source = 'manual', verified_at = NULL, verified_by = NULL, last_edited_by = ?, last_edited_at = NOW(3) WHERE id = ? AND active = 1", ["Root", null, "Updated", 4, null, 1]);
+    expect(execute).toHaveBeenCalledWith("UPDATE features SET name = ?, display_name = ?, summary = ?, parent_id = ?, source = 'manual', last_edited_by = ?, last_edited_at = NOW(3) WHERE id = ? AND active = 1", ["Root", null, "Updated", 4, null, 1]);
     expect(execute).toHaveBeenCalledWith("SELECT id, parent_id AS parentId FROM features WHERE product_id = ? AND active = 1 FOR UPDATE", [2]);
     expect(connection.commit).toHaveBeenCalledOnce();
     expect(invalidateProductPageCacheById).toHaveBeenCalledWith(2);
@@ -80,7 +80,7 @@ describe("spec editor persistence", () => {
     });
     await expect(updateFeature(1, { name: "technical_name", displayName: "产品能力总览", summary: "Curated", parentId: null })).resolves.toMatchObject({ displayName: "产品能力总览", source: "generated" });
     expect(execute).toHaveBeenCalledWith("UPDATE features SET display_name = ? WHERE id = ? AND active = 1", ["产品能力总览", 1]);
-    expect(execute).not.toHaveBeenCalledWith(expect.stringContaining("verified_at = NULL"), expect.anything());
+    expect(execute).not.toHaveBeenCalledWith(expect.stringContaining("source = 'manual'"), expect.anything());
   });
 
   it("preserves a curated display name when an older client omits the field", async () => {
@@ -92,7 +92,7 @@ describe("spec editor persistence", () => {
       return [{}];
     });
     await updateFeature(1, { name: "technical_name", summary: "Updated", parentId: null });
-    expect(execute).toHaveBeenCalledWith("UPDATE features SET name = ?, display_name = ?, summary = ?, parent_id = ?, source = 'manual', verified_at = NULL, verified_by = NULL, last_edited_by = ?, last_edited_at = NOW(3) WHERE id = ? AND active = 1", ["technical_name", "产品能力总览", "Updated", null, null, 1]);
+    expect(execute).toHaveBeenCalledWith("UPDATE features SET name = ?, display_name = ?, summary = ?, parent_id = ?, source = 'manual', last_edited_by = ?, last_edited_at = NOW(3) WHERE id = ? AND active = 1", ["technical_name", "产品能力总览", "Updated", null, null, 1]);
   });
 
   it("does not rename a generated feature and break its analysis identity", async () => {
@@ -135,7 +135,7 @@ describe("spec editor persistence", () => {
     expect(execute).not.toHaveBeenCalledWith(expect.stringContaining("UPDATE scenarios SET"), expect.anything());
   });
 
-  it("keeps staleness but clears verification when a scenario is saved manually (P1: 修订 ≠ 核实)", async () => {
+  it("keeps manual source protection and edit attribution when a scenario is saved", async () => {
     execute.mockImplementation(async (sql: string) => {
       if (sql.includes("FROM scenarios")) return [[{ id: 8, productId: 2 }]];
       if (sql.includes("UPDATE scenarios")) return [{ affectedRows: 1 }];
@@ -143,7 +143,7 @@ describe("spec editor persistence", () => {
     });
     await expect(updateScenario(8, { context: "User", action: "Acts", outcome: "Done", category: "happy" })).resolves.toMatchObject({ id: 8, source: "manual" });
     expect(execute).toHaveBeenCalledWith(
-      "UPDATE scenarios SET context = ?, action = ?, outcome = ?, category = ?, source = 'manual', verified_at = NULL, verified_by = NULL, last_edited_by = ?, last_edited_at = NOW(3) WHERE id = ? AND active = 1",
+      "UPDATE scenarios SET context = ?, action = ?, outcome = ?, category = ?, source = 'manual', last_edited_by = ?, last_edited_at = NOW(3) WHERE id = ? AND active = 1",
       ["User", "Acts", "Done", "happy", null, 8],
     );
     expect(invalidateProductPageCacheById).toHaveBeenCalledWith(2);

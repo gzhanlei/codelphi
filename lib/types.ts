@@ -37,10 +37,6 @@ export interface FeatureRow {
   summary: string;
   parentId: number | null;
   source: "generated" | "manual";
-  staleSince?: Date | string | null;
-  staleChangeId?: number | null;
-  verifiedAt?: Date | string | null;
-  verifiedBy?: string | null;
   /** P2 编辑归因（migration 064）：最后一次人工编辑者与时间；自动分析不写。 */
   lastEditedBy?: string | null;
   lastEditedAt?: Date | string | null;
@@ -60,10 +56,6 @@ export interface ScenarioRow {
   step?: number | null;
   source: "generated" | "manual";
   evidence: unknown;
-  staleSince?: Date | string | null;
-  staleChangeId?: number | null;
-  verifiedAt?: Date | string | null;
-  verifiedBy?: string | null;
   /** P2 编辑归因（migration 064）：最后一次人工编辑者与时间；自动分析不写。 */
   lastEditedBy?: string | null;
   lastEditedAt?: Date | string | null;

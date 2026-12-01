@@ -19,7 +19,7 @@ vi.mock("../lib/product-details", () => ({ getProductDetails: vi.fn() }));
 
 const details = {
   product: { id: 1, slug: "radar", name: "Radar", description: "代码驱动的产品知识", descriptionSource: "generated" },
-  features: [{ id: 1, name: "统一登录", summary: "OAuth", parentId: null, source: "generated", staleSince: null, staleChangeId: null }],
+  features: [{ id: 1, name: "统一登录", summary: "OAuth", parentId: null, source: "generated" }],
   scenarios: [{ id: 1, featureId: 1, reference: "HP-1", context: "c", action: "a", outcome: "o", category: "happy", source: "generated", evidence: [{ path: "lib/auth.ts", startLine: 5 }] }],
 };
 const context = { params: Promise.resolve({ slug: "radar" }) };
@@ -40,6 +40,7 @@ describe("spec.json export route", () => {
     expect(payload.features[0].stablePath).toBe("/products/team/radar/spec/feature/%E7%BB%9F%E4%B8%80%E7%99%BB%E5%BD%95");
     expect(payload.features[0].scenarios[0].evidence).toEqual([{ path: "lib/auth.ts", startLine: 5 }]);
     expect(payload.scenarioCount).toBe(1);
+    expect(JSON.stringify(payload)).not.toMatch(/staleSince|staleChangeId|verifiedAt|verifiedBy/);
   });
 
   it("returns 404 for an unknown product", async () => {

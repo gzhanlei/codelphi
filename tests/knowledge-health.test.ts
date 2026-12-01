@@ -16,20 +16,19 @@ const task = (overrides: Partial<RegressionTaskView> & { taskId: number; release
     ...overrides,
   }) as RegressionTaskView;
 
-describe("knowledge health (P2 第一版：事实统计)", () => {
+describe("knowledge health machine facts", () => {
   const now = new Date("2026-11-11T00:00:00Z");
-
   const features = [
-    { id: 1, name: "登录", staleSince: new Date("2026-11-01T00:00:00Z"), verifiedAt: new Date("2026-11-05T00:00:00Z"), lastEditedBy: "alice", lastEditedAt: new Date("2026-11-06T00:00:00Z") },
-    { id: 2, name: "支付", staleSince: null, verifiedAt: null, lastEditedBy: "bob", lastEditedAt: new Date("2026-07-01T00:00:00Z") },
-    { id: 3, name: "导出", staleSince: null, verifiedAt: null, lastEditedBy: null, lastEditedAt: null },
+    { lastEditedBy: "alice", lastEditedAt: new Date("2026-11-06T00:00:00Z") },
+    { lastEditedBy: "bob", lastEditedAt: new Date("2026-07-01T00:00:00Z") },
+    { lastEditedBy: null, lastEditedAt: null },
   ];
   const scenarios = [
-    { id: 11, featureId: 1, reference: "HP-1", staleSince: null, verifiedAt: new Date("2026-11-05T00:00:00Z"), lastEditedBy: "alice", lastEditedAt: new Date("2026-11-06T00:00:00Z") },
-    { id: 12, featureId: 1, reference: "EC-1", staleSince: new Date("2026-10-20T00:00:00Z"), verifiedAt: null, lastEditedBy: null, lastEditedAt: null },
+    { lastEditedBy: "alice", lastEditedAt: new Date("2026-11-06T00:00:00Z") },
+    { lastEditedBy: null, lastEditedAt: null },
   ];
 
-  it("counts stale items, verification coverage, and regression four-state for the latest release only", () => {
+  it("counts regression four-state for the latest release only", () => {
     const report = buildKnowledgeHealth({
       features,
       scenarios,
@@ -42,12 +41,6 @@ describe("knowledge health (P2 第一版：事实统计)", () => {
       latestReleaseId: 9,
       now,
     });
-    // 漂移按最久优先排序：EC-1（10-20）先于 登录（11-01）
-    expect(report.staleCount).toBe(2);
-    expect(report.staleItems[0]).toMatchObject({ reference: "EC-1", name: "登录" });
-    expect(report.verifiedCount).toBe(2);
-    expect(report.totalItems).toBe(5);
-    expect(report.latestVerifiedAt).toBe("2026-11-05T00:00:00.000Z");
     expect(report.regression).toEqual({ total: 3, passed: 1, failed: 1, skipped: 0, pending: 1 });
   });
 
@@ -60,7 +53,7 @@ describe("knowledge health (P2 第一版：事实统计)", () => {
 
   it("counts edits without attribution as disclosed, never inferred", () => {
     const report = buildKnowledgeHealth({
-      features: [{ ...features[2], lastEditedAt: new Date("2026-11-07T00:00:00Z") }],
+      features: [{ lastEditedBy: null, lastEditedAt: new Date("2026-11-07T00:00:00Z") }],
       scenarios: [],
       regressionTasks: [],
       now,
@@ -69,10 +62,16 @@ describe("knowledge health (P2 第一版：事实统计)", () => {
     expect(report.unattributedEdits).toBe(1);
   });
 
-  it("handles an empty product", () => {
+  it("handles an empty product without stale or human-verification metrics", () => {
     const report = buildKnowledgeHealth({ features: [], scenarios: [], regressionTasks: [], now });
-    expect(report.totalItems).toBe(0);
-    expect(report.staleCount).toBe(0);
-    expect(report.latestVerifiedAt).toBeNull();
+    expect(report).toEqual({
+      regression: { total: 0, passed: 0, failed: 0, skipped: 0, pending: 0 },
+      maintenance: [],
+      maintenanceWindowDays: 90,
+      unattributedEdits: 0,
+    });
+    expect(report).not.toHaveProperty("staleCount");
+    expect(report).not.toHaveProperty("verifiedCount");
+    expect(report).not.toHaveProperty("latestVerifiedAt");
   });
 });
