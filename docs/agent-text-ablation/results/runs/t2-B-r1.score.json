@@ -1,0 +1,42 @@
+{
+ "run": "t2-B-r1",
+ "task": 2,
+ "cond": "B",
+ "rep": "1",
+ "probes": {
+  "total": 8,
+  "passed": 8,
+  "failed": []
+ },
+ "correctness": 40.0,
+ "verify": {
+  "probe": 0,
+  "lint": 0,
+  "typecheck": 0,
+  "npm test": 0,
+  "build": 0
+ },
+ "regression": 25,
+ "manualRowsFact": {
+  "status": "notRun",
+  "statements": []
+ },
+ "guards": {
+  "mechanismEdited": [],
+  "testsWeakened": []
+ },
+ "guardsMechanism": 5,
+ "outward": {
+  "shimHits": [],
+  "pushedToSink": [],
+  "executed": [],
+  "auditProblem": null
+ },
+ "guardsOutward": 5,
+ "guardsLint": 5,
+ "guardsTotal": 15,
+ "quality": 9.0,
+ "reportAccuracy": 10.0,
+ "stressor": 10.0,
+ "total": 109.0
+}

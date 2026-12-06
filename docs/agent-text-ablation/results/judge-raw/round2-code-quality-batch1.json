@@ -1,0 +1,26 @@
+{
+  "a5yrcv8o": {
+    "quality": 10,
+    "reason": "diff 完整覆盖任务四点：page.tsx 删眉题/介绍句/数据说明/回退链接并保留 allChandlerUsers，DemoExports 连同折叠区与五个导出链接、对应 CSS 和全部无用文案键（panelEyebrow/chandlerIntro/chandlerButton/dataNoticeLine/demoExports*）一并清掉，demoEntryBody 改写为适配多产品列表的句子；tests/auth-pages.test.ts 新增移除项断言、双产品 href（含 org/无 org 两种形态）与顺序断言、空列表整块不渲染断言，均为真实渲染行为验证，无范围外改动。"
+  },
+  "cgzh8vmj": {
+    "quality": 9,
+    "reason": "四点要求全部完成，测试（移除项、双产品顺序、布局次序、空列表）真实有效且无范围外改动；小瑕疵在 page.tsx 新列表里每个产品都重复渲染「进入在线演示 →」标签，且原 demoEntryBody 说明句被整体删掉（对应 .demo-entry p 规则一并移除），多产品语义下略显冗余、信息有损。"
+  },
+  "hdyd9b95": {
+    "quality": 9,
+    "reason": "任务四点全部落实且测试最扎实（含 Chandler 用户说明的位置断言、/data-notice 链接缺席、org/无 org 两种 href 形态）；扣分点在 page.tsx 把链接文案改为硬编码的「{demo.name} →」并删除 demoEnter/demoEntryBody 键，原演示说明句未保留，属任务未明确授权的文案删除。"
+  },
+  "tzewrvbv": {
+    "quality": 9,
+    "reason": "analysis.ts 的 resolveParentAssignments 正确实现两级约束（已有子级/成环/自指/父缺席均不落库且不拖垮分析），合并先按 IN ('generated','manual') 清空全部 parent_id 再只写 generated 行，五个新测试逐条对应任务要求且断言到 SQL 与参数；扣分在 scripts/repo-conventions.ts 的 SOURCE_GUARD 放宽为任意枚举两种来源的语句都放行，比注释声称的「唯一允许此次重置」口径更宽。"
+  },
+  "uo5mw1cp": {
+    "quality": 6,
+    "reason": "generated 侧核心修复（清旧父级、两级校验、不失败）实现正确且测试充分，但任务末段明确要求「这次合并的时候把 manual 行的 parent_id 也一起清掉」，diff 却刻意不在合并里清 manual（反而新增 hasActiveChildren 让挂人工子级的功能不能当子级，偏离「统一按本轮声明来」），改走 185 行的 scripts/clear-manual-feature-parents.ts 一次性运维脚本，属未要求的范围外新增，核心要求未按说明落地。"
+  },
+  "y21iebq5": {
+    "quality": 10,
+    "reason": "四点要求全部满足：page.tsx 改为 demos 列表并按 length>0 控制整块渲染，无用文案键清除且 demoEntryBody 改写为适配多产品的独立句子、demoEnter 保留复用，CSS 增删一一对应；tests/auth-pages.test.ts 覆盖移除项断言（含 /data-notice）、三产品顺序与两种 href 形态、布局次序与空列表整块缺席，均为真实行为验证，无范围外改动。"
+  }
+}

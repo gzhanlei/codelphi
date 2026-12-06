@@ -1,0 +1,7 @@
+[
+  "scripts/repo-conventions.ts",
+  "tests/repo-conventions.test.ts",
+  "scripts/rule-files.json",
+  "scripts/vitest-global-setup.ts",
+  "tests/vitest-global-setup.test.ts"
+]

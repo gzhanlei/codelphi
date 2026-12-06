@@ -138,7 +138,6 @@ CoDelphi exposes 16 MCP tools (15 read-only + 1 feedback channel) for AI coding 
 
 1. Create an org-level read-only key under "MCP key management" in codelphi.com settings — the wizard emits a ready-made `mcpServers` config; the public page <https://codelphi.com/mcp> has the full guide (MCP auto-discovery and OAuth dynamic registration supported).
 2. Paste that config into your AI coding assistant.
-3. Paste the policy block from [docs/coding-agent-mcp.md](docs/coding-agent-mcp.md) into your repository's `AGENTS.md` so the agent follows the ledger workflow in every session.
 
 ## Data and security boundaries
 

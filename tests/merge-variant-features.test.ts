@@ -106,7 +106,7 @@ describe("planFeatureMerges (BM-11 存量清理规划器)", () => {
     expect(plans[0].moves.find((move) => move.scenarioId === 3)).toMatchObject({ drop: false, newReference: "EC-3" });
   });
 
-  it("never folds manual features as source or target (AGENTS.md 红线)", () => {
+  it("never folds manual features as source or target (repo convention: manual rows are never overwritten)", () => {
     const features: PlannableFeature[] = [
       { id: 1, name: "无壳页面语言切换", summary: "手工维护", source: "manual", scenarios: [scenario(1, "HP-1", "手工维护的语言切换说明")] },
       { id: 2, name: "无外壳页面语言切换", summary: "登录、403、条款与数据说明页在各自标题区挂载语言切换器。", source: "generated", scenarios: [scenario(2, "HP-1", "手工维护的语言切换说明")] },

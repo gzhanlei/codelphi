@@ -364,7 +364,8 @@ export interface FeatureFold {
  *   全部受益，diff 不再出 removed↔added 对；
  * - 并存型（旧键仍被 carry）：变体特征的非重复场景并入旧键特征（去重用
  *   featureScenarioPairMatch——被大段改写的同行为场景也须收口），变体条目丢弃。
- * 守卫（宁漏勿错合）：任一侧 manual 不折（AGENTS.md 红线：人工条目不得自动覆盖）；
+ * 守卫（宁漏勿错合）：任一侧 manual 不折（人工条目不得自动覆盖：折叠逻辑由 tests/spec-versions.test.ts 守着，
+ *   SQL 写入由 scripts/repo-conventions.ts 的 manualGuard 守着）；
  * 旧键在 tombstones 中不折（防止复活用户下线功能）；parentKey 不一致不折（父子结构
  * 冲突宁漏）。折叠不删历史 spec_changes（A4 审计口径），别名走 feature_aliases 显式登记。
  */

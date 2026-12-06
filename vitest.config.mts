@@ -24,6 +24,9 @@ export default defineConfig({
     // per-shard setting: one worker, vmThreads reusing the transformed module
     // graph. Files whose vi.mock factories collide inside a shard are
     // re-run in their own process by that script.
+    // `vitest run` with no test file named stops here instead of running the whole suite
+    // into mock collisions. scripts/test-all.mjs names its files, so `npm test` is unaffected.
+    globalSetup: ["./scripts/vitest-global-setup.ts"],
     pool: "vmThreads",
     maxWorkers: 1,
     coverage: {

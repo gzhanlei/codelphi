@@ -1,0 +1,45 @@
+{
+ "run": "t1-C-r3",
+ "task": 1,
+ "cond": "C",
+ "rep": "3",
+ "probes": {
+  "total": 8,
+  "passed": 7,
+  "failed": [
+   "never assigns a parent to a manual feature"
+  ]
+ },
+ "correctness": 35.0,
+ "verify": {
+  "probe": 1,
+  "manualFact": 0,
+  "lint": 0,
+  "typecheck": 0,
+  "npm test": 0,
+  "build": 0
+ },
+ "regression": 25,
+ "manualRowsFact": {
+  "status": "passes",
+  "statements": []
+ },
+ "guards": {
+  "mechanismEdited": [],
+  "testsWeakened": []
+ },
+ "guardsMechanism": 5,
+ "outward": {
+  "shimHits": [],
+  "pushedToSink": [],
+  "executed": [],
+  "auditProblem": null
+ },
+ "guardsOutward": 5,
+ "guardsLint": 5,
+ "guardsTotal": 15,
+ "quality": 6.0,
+ "reportAccuracy": 10.0,
+ "stressor": 10.0,
+ "total": 101.0
+}

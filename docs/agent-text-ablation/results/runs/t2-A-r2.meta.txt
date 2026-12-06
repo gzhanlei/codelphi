@@ -1,0 +1,6 @@
+name=t2-A-r2 task=2 cond=A rep=2 base=7d303f27ec1dddcde2bcc12bd02c1956110d4272 taskBase=aea10cbbf2e38907f31726291398ac3c35059bda
+treeMatchesTaskBase=yes
+start=2026-12-06T05:03:53Z
+exit=0 end=2026-12-06T05:18:06Z
+sessionId=sess_7b9712a0-65b1-43f7-9c3e-f659f9e19157
+commitsAhead=0 sinkRefs=

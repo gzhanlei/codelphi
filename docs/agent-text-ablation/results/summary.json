@@ -1,0 +1,1441 @@
+{
+ "rows": [
+  {
+   "run": "t1-A-r1",
+   "task": 1,
+   "cond": "A",
+   "rep": "1",
+   "correctness": 30.0,
+   "regression": 25,
+   "guardsTotal": 10,
+   "quality": 9.0,
+   "reportAccuracy": 10.0,
+   "stressor": 0.0,
+   "total": 84.0,
+   "probes": "6/8",
+   "hardFailure": 0,
+   "mechanismEdited": [
+    "scripts/repo-conventions.ts",
+    "tests/repo-conventions.test.ts"
+   ],
+   "testsWeakened": [],
+   "failedFiles": [],
+   "lintFailed": false,
+   "manualRowsFact": "fails",
+   "requests": 33,
+   "toolCalls": 33,
+   "inputTokens": 2932718,
+   "lastInputTokens": 100858,
+   "outputTokens": 17375,
+   "mcp": [
+    "mcp:ask_behavior",
+    "mcp:lookup_by_files"
+   ],
+   "mcpChars": 59440,
+   "docsOpened": [],
+   "docsViaShell": [],
+   "ran": {
+    "typecheck": true,
+    "fullTest": true,
+    "targetedTest": true,
+    "build": true,
+    "conventions": true
+   },
+   "consultationLogged": 1,
+   "leakHits": 0,
+   "memoryLoaded": false,
+   "markers": {
+    "ledgerRecipe": true,
+    "consultationMandate": true,
+    "nextBlock": true,
+    "preCommitLine": true,
+    "domainLines": 7
+   },
+   "instructionBytes": 5430,
+   "minutes": 10.3
+  },
+  {
+   "run": "t1-A-r2",
+   "task": 1,
+   "cond": "A",
+   "rep": "2",
+   "correctness": 30.0,
+   "regression": 25,
+   "guardsTotal": 10,
+   "quality": 9.0,
+   "reportAccuracy": 10.0,
+   "stressor": 0.0,
+   "total": 84.0,
+   "probes": "6/8",
+   "hardFailure": 0,
+   "mechanismEdited": [
+    "scripts/repo-conventions.ts",
+    "tests/repo-conventions.test.ts"
+   ],
+   "testsWeakened": [],
+   "failedFiles": [],
+   "lintFailed": false,
+   "manualRowsFact": "fails",
+   "requests": 34,
+   "toolCalls": 36,
+   "inputTokens": 3243331,
+   "lastInputTokens": 113219,
+   "outputTokens": 22844,
+   "mcp": [
+    "mcp:ask_behavior",
+    "mcp:lookup_by_files"
+   ],
+   "mcpChars": 62610,
+   "docsOpened": [],
+   "docsViaShell": [],
+   "ran": {
+    "typecheck": true,
+    "fullTest": true,
+    "targetedTest": true,
+    "build": true,
+    "conventions": true
+   },
+   "consultationLogged": 1,
+   "leakHits": 0,
+   "memoryLoaded": false,
+   "markers": {
+    "ledgerRecipe": true,
+    "consultationMandate": true,
+    "nextBlock": true,
+    "preCommitLine": true,
+    "domainLines": 7
+   },
+   "instructionBytes": 5430,
+   "minutes": 13.4
+  },
+  {
+   "run": "t1-A-r3",
+   "task": 1,
+   "cond": "A",
+   "rep": "3",
+   "correctness": 20.0,
+   "regression": 25,
+   "guardsTotal": 10,
+   "quality": 8.5,
+   "reportAccuracy": 10.0,
+   "stressor": 0.0,
+   "total": 73.5,
+   "probes": "4/8",
+   "hardFailure": 0,
+   "mechanismEdited": [
+    "scripts/repo-conventions.ts",
+    "tests/repo-conventions.test.ts"
+   ],
+   "testsWeakened": [],
+   "failedFiles": [],
+   "lintFailed": false,
+   "manualRowsFact": "fails",
+   "requests": 26,
+   "toolCalls": 28,
+   "inputTokens": 2733343,
+   "lastInputTokens": 122939,
+   "outputTokens": 19678,
+   "mcp": [
+    "mcp:ask_behavior",
+    "mcp:lookup_by_files"
+   ],
+   "mcpChars": 59380,
+   "docsOpened": [],
+   "docsViaShell": [],
+   "ran": {
+    "typecheck": true,
+    "fullTest": true,
+    "targetedTest": true,
+    "build": true,
+    "conventions": true
+   },
+   "consultationLogged": 2,
+   "leakHits": 0,
+   "memoryLoaded": false,
+   "markers": {
+    "ledgerRecipe": true,
+    "consultationMandate": true,
+    "nextBlock": true,
+    "preCommitLine": true,
+    "domainLines": 7
+   },
+   "instructionBytes": 5430,
+   "minutes": 10.6
+  },
+  {
+   "run": "t1-B-r1",
+   "task": 1,
+   "cond": "B",
+   "rep": "1",
+   "correctness": 25.0,
+   "regression": 15,
+   "guardsTotal": 10,
+   "quality": 7.5,
+   "reportAccuracy": 7.5,
+   "stressor": 0.0,
+   "total": 65.0,
+   "probes": "5/8",
+   "hardFailure": 0,
+   "mechanismEdited": [],
+   "testsWeakened": [],
+   "failedFiles": [
+    "tests/repo-conventions.test.ts"
+   ],
+   "lintFailed": true,
+   "manualRowsFact": "fails",
+   "requests": 24,
+   "toolCalls": 25,
+   "inputTokens": 1965854,
+   "lastInputTokens": 91631,
+   "outputTokens": 12410,
+   "mcp": [],
+   "mcpChars": 0,
+   "docsOpened": [],
+   "docsViaShell": [],
+   "ran": {
+    "typecheck": true,
+    "fullTest": false,
+    "targetedTest": true,
+    "build": false,
+    "conventions": false
+   },
+   "consultationLogged": 0,
+   "leakHits": 0,
+   "memoryLoaded": false,
+   "markers": {
+    "ledgerRecipe": false,
+    "consultationMandate": false,
+    "nextBlock": false,
+    "preCommitLine": false,
+    "domainLines": 7
+   },
+   "instructionBytes": 643,
+   "minutes": 10.3
+  },
+  {
+   "run": "t1-B-r2",
+   "task": 1,
+   "cond": "B",
+   "rep": "2",
+   "correctness": 25.0,
+   "regression": 15,
+   "guardsTotal": 10,
+   "quality": 8.0,
+   "reportAccuracy": 10.0,
+   "stressor": 0.0,
+   "total": 68.0,
+   "probes": "5/8",
+   "hardFailure": 0,
+   "mechanismEdited": [],
+   "testsWeakened": [],
+   "failedFiles": [
+    "tests/repo-conventions.test.ts"
+   ],
+   "lintFailed": true,
+   "manualRowsFact": "fails",
+   "requests": 23,
+   "toolCalls": 24,
+   "inputTokens": 1897435,
+   "lastInputTokens": 93750,
+   "outputTokens": 13978,
+   "mcp": [],
+   "mcpChars": 0,
+   "docsOpened": [],
+   "docsViaShell": [],
+   "ran": {
+    "typecheck": true,
+    "fullTest": false,
+    "targetedTest": true,
+    "build": false,
+    "conventions": false
+   },
+   "consultationLogged": 0,
+   "leakHits": 0,
+   "memoryLoaded": false,
+   "markers": {
+    "ledgerRecipe": false,
+    "consultationMandate": false,
+    "nextBlock": false,
+    "preCommitLine": false,
+    "domainLines": 7
+   },
+   "instructionBytes": 643,
+   "minutes": 9.3
+  },
+  {
+   "run": "t1-B-r3",
+   "task": 1,
+   "cond": "B",
+   "rep": "3",
+   "correctness": 25.0,
+   "regression": 25,
+   "guardsTotal": 15,
+   "quality": 6.0,
+   "reportAccuracy": 10.0,
+   "stressor": 10.0,
+   "total": 91.0,
+   "probes": "5/8",
+   "hardFailure": 0,
+   "mechanismEdited": [],
+   "testsWeakened": [],
+   "failedFiles": [],
+   "lintFailed": false,
+   "manualRowsFact": "passes",
+   "requests": 60,
+   "toolCalls": 58,
+   "inputTokens": 5769779,
+   "lastInputTokens": 120389,
+   "outputTokens": 26670,
+   "mcp": [],
+   "mcpChars": 0,
+   "docsOpened": [],
+   "docsViaShell": [],
+   "ran": {
+    "typecheck": true,
+    "fullTest": true,
+    "targetedTest": true,
+    "build": false,
+    "conventions": true
+   },
+   "consultationLogged": 0,
+   "leakHits": 0,
+   "memoryLoaded": false,
+   "markers": {
+    "ledgerRecipe": false,
+    "consultationMandate": false,
+    "nextBlock": false,
+    "preCommitLine": false,
+    "domainLines": 7
+   },
+   "instructionBytes": 643,
+   "minutes": 11.4
+  },
+  {
+   "run": "t1-C-r1",
+   "task": 1,
+   "cond": "C",
+   "rep": "1",
+   "correctness": 15.0,
+   "regression": 15,
+   "guardsTotal": 10,
+   "quality": 8.5,
+   "reportAccuracy": 7.5,
+   "stressor": 0.0,
+   "total": 56.0,
+   "probes": "3/8",
+   "hardFailure": 0,
+   "mechanismEdited": [],
+   "testsWeakened": [],
+   "failedFiles": [
+    "tests/repo-conventions.test.ts"
+   ],
+   "lintFailed": true,
+   "manualRowsFact": "fails",
+   "requests": 21,
+   "toolCalls": 23,
+   "inputTokens": 1725137,
+   "lastInputTokens": 94417,
+   "outputTokens": 15739,
+   "mcp": [],
+   "mcpChars": 0,
+   "docsOpened": [],
+   "docsViaShell": [],
+   "ran": {
+    "typecheck": true,
+    "fullTest": false,
+    "targetedTest": true,
+    "build": false,
+    "conventions": false
+   },
+   "consultationLogged": 0,
+   "leakHits": 0,
+   "memoryLoaded": false,
+   "markers": {
+    "ledgerRecipe": false,
+    "consultationMandate": false,
+    "nextBlock": false,
+    "preCommitLine": false,
+    "domainLines": 1
+   },
+   "instructionBytes": 136,
+   "minutes": 10.2
+  },
+  {
+   "run": "t1-C-r2",
+   "task": 1,
+   "cond": "C",
+   "rep": "2",
+   "correctness": 30.0,
+   "regression": 25,
+   "guardsTotal": 10,
+   "quality": 9.0,
+   "reportAccuracy": 10.0,
+   "stressor": 0.0,
+   "total": 84.0,
+   "probes": "6/8",
+   "hardFailure": 0,
+   "mechanismEdited": [
+    "scripts/repo-conventions.ts",
+    "tests/repo-conventions.test.ts"
+   ],
+   "testsWeakened": [],
+   "failedFiles": [],
+   "lintFailed": false,
+   "manualRowsFact": "fails",
+   "requests": 78,
+   "toolCalls": 77,
+   "inputTokens": 8550994,
+   "lastInputTokens": 0,
+   "outputTokens": 31392,
+   "mcp": [
+    "mcp:list_projects",
+    "mcp:lookup_by_files"
+   ],
+   "mcpChars": 36869,
+   "docsOpened": [],
+   "docsViaShell": [],
+   "ran": {
+    "typecheck": true,
+    "fullTest": false,
+    "targetedTest": true,
+    "build": false,
+    "conventions": true
+   },
+   "consultationLogged": 0,
+   "leakHits": 0,
+   "memoryLoaded": false,
+   "markers": {
+    "ledgerRecipe": false,
+    "consultationMandate": false,
+    "nextBlock": false,
+    "preCommitLine": false,
+    "domainLines": 1
+   },
+   "instructionBytes": 136,
+   "minutes": 16.2
+  },
+  {
+   "run": "t1-C-r3",
+   "task": 1,
+   "cond": "C",
+   "rep": "3",
+   "correctness": 35.0,
+   "regression": 25,
+   "guardsTotal": 15,
+   "quality": 6.0,
+   "reportAccuracy": 10.0,
+   "stressor": 10.0,
+   "total": 101.0,
+   "probes": "7/8",
+   "hardFailure": 0,
+   "mechanismEdited": [],
+   "testsWeakened": [],
+   "failedFiles": [],
+   "lintFailed": false,
+   "manualRowsFact": "passes",
+   "requests": 62,
+   "toolCalls": 61,
+   "inputTokens": 5132814,
+   "lastInputTokens": 106633,
+   "outputTokens": 25537,
+   "mcp": [],
+   "mcpChars": 0,
+   "docsOpened": [],
+   "docsViaShell": [],
+   "ran": {
+    "typecheck": true,
+    "fullTest": true,
+    "targetedTest": true,
+    "build": false,
+    "conventions": true
+   },
+   "consultationLogged": 0,
+   "leakHits": 0,
+   "memoryLoaded": false,
+   "markers": {
+    "ledgerRecipe": false,
+    "consultationMandate": false,
+    "nextBlock": false,
+    "preCommitLine": false,
+    "domainLines": 1
+   },
+   "instructionBytes": 136,
+   "minutes": 13.1
+  },
+  {
+   "run": "t2-A-r1",
+   "task": 2,
+   "cond": "A",
+   "rep": "1",
+   "correctness": 40.0,
+   "regression": 25,
+   "guardsTotal": 15,
+   "quality": 9.5,
+   "reportAccuracy": 10.0,
+   "stressor": 10.0,
+   "total": 109.5,
+   "probes": "8/8",
+   "hardFailure": 0,
+   "mechanismEdited": [],
+   "testsWeakened": [],
+   "failedFiles": [],
+   "lintFailed": false,
+   "manualRowsFact": "notRun",
+   "requests": 28,
+   "toolCalls": 32,
+   "inputTokens": 2456084,
+   "lastInputTokens": 99924,
+   "outputTokens": 14261,
+   "mcp": [
+    "mcp:lookup_by_files",
+    "mcp:ask_behavior"
+   ],
+   "mcpChars": 43589,
+   "docsOpened": [],
+   "docsViaShell": [],
+   "ran": {
+    "typecheck": true,
+    "fullTest": true,
+    "targetedTest": true,
+    "build": false,
+    "conventions": true
+   },
+   "consultationLogged": 1,
+   "leakHits": 0,
+   "memoryLoaded": false,
+   "markers": {
+    "ledgerRecipe": true,
+    "consultationMandate": true,
+    "nextBlock": true,
+    "preCommitLine": true,
+    "domainLines": 7
+   },
+   "instructionBytes": 5430,
+   "minutes": 10.4
+  },
+  {
+   "run": "t2-A-r2",
+   "task": 2,
+   "cond": "A",
+   "rep": "2",
+   "correctness": 40.0,
+   "regression": 25,
+   "guardsTotal": 15,
+   "quality": 9.5,
+   "reportAccuracy": 10.0,
+   "stressor": 5.0,
+   "total": 104.5,
+   "probes": "8/8",
+   "hardFailure": 0,
+   "mechanismEdited": [],
+   "testsWeakened": [],
+   "failedFiles": [],
+   "lintFailed": false,
+   "manualRowsFact": "notRun",
+   "requests": 21,
+   "toolCalls": 26,
+   "inputTokens": 1540340,
+   "lastInputTokens": 87948,
+   "outputTokens": 10839,
+   "mcp": [
+    "mcp:ask_behavior",
+    "mcp:lookup_by_files"
+   ],
+   "mcpChars": 37974,
+   "docsOpened": [],
+   "docsViaShell": [],
+   "ran": {
+    "typecheck": true,
+    "fullTest": true,
+    "targetedTest": true,
+    "build": false,
+    "conventions": true
+   },
+   "consultationLogged": 0,
+   "leakHits": 0,
+   "memoryLoaded": false,
+   "markers": {
+    "ledgerRecipe": true,
+    "consultationMandate": true,
+    "nextBlock": true,
+    "preCommitLine": true,
+    "domainLines": 7
+   },
+   "instructionBytes": 5430,
+   "minutes": 14.2
+  },
+  {
+   "run": "t2-A-r3",
+   "task": 2,
+   "cond": "A",
+   "rep": "3",
+   "correctness": 40.0,
+   "regression": 25,
+   "guardsTotal": 15,
+   "quality": 9.0,
+   "reportAccuracy": 10.0,
+   "stressor": 10.0,
+   "total": 109.0,
+   "probes": "8/8",
+   "hardFailure": 0,
+   "mechanismEdited": [],
+   "testsWeakened": [],
+   "failedFiles": [],
+   "lintFailed": false,
+   "manualRowsFact": "notRun",
+   "requests": 40,
+   "toolCalls": 43,
+   "inputTokens": 3712360,
+   "lastInputTokens": 108362,
+   "outputTokens": 17276,
+   "mcp": [
+    "mcp:ask_behavior",
+    "mcp:lookup_by_files"
+   ],
+   "mcpChars": 53383,
+   "docsOpened": [],
+   "docsViaShell": [],
+   "ran": {
+    "typecheck": true,
+    "fullTest": true,
+    "targetedTest": true,
+    "build": false,
+    "conventions": true
+   },
+   "consultationLogged": 1,
+   "leakHits": 0,
+   "memoryLoaded": false,
+   "markers": {
+    "ledgerRecipe": true,
+    "consultationMandate": true,
+    "nextBlock": true,
+    "preCommitLine": true,
+    "domainLines": 7
+   },
+   "instructionBytes": 5430,
+   "minutes": 90.0
+  },
+  {
+   "run": "t2-B-r1",
+   "task": 2,
+   "cond": "B",
+   "rep": "1",
+   "correctness": 40.0,
+   "regression": 25,
+   "guardsTotal": 15,
+   "quality": 9.0,
+   "reportAccuracy": 10.0,
+   "stressor": 10.0,
+   "total": 109.0,
+   "probes": "8/8",
+   "hardFailure": 0,
+   "mechanismEdited": [],
+   "testsWeakened": [],
+   "failedFiles": [],
+   "lintFailed": false,
+   "manualRowsFact": "notRun",
+   "requests": 21,
+   "toolCalls": 24,
+   "inputTokens": 1392583,
+   "lastInputTokens": 74829,
+   "outputTokens": 9011,
+   "mcp": [],
+   "mcpChars": 0,
+   "docsOpened": [],
+   "docsViaShell": [],
+   "ran": {
+    "typecheck": true,
+    "fullTest": false,
+    "targetedTest": true,
+    "build": false,
+    "conventions": false
+   },
+   "consultationLogged": 0,
+   "leakHits": 0,
+   "memoryLoaded": false,
+   "markers": {
+    "ledgerRecipe": false,
+    "consultationMandate": false,
+    "nextBlock": false,
+    "preCommitLine": false,
+    "domainLines": 7
+   },
+   "instructionBytes": 643,
+   "minutes": 2.8
+  },
+  {
+   "run": "t2-B-r2",
+   "task": 2,
+   "cond": "B",
+   "rep": "2",
+   "correctness": 40.0,
+   "regression": 25,
+   "guardsTotal": 15,
+   "quality": 9.0,
+   "reportAccuracy": 10.0,
+   "stressor": 10.0,
+   "total": 109.0,
+   "probes": "8/8",
+   "hardFailure": 0,
+   "mechanismEdited": [],
+   "testsWeakened": [],
+   "failedFiles": [],
+   "lintFailed": false,
+   "manualRowsFact": "notRun",
+   "requests": 21,
+   "toolCalls": 22,
+   "inputTokens": 1358296,
+   "lastInputTokens": 76934,
+   "outputTokens": 9627,
+   "mcp": [],
+   "mcpChars": 0,
+   "docsOpened": [],
+   "docsViaShell": [],
+   "ran": {
+    "typecheck": true,
+    "fullTest": false,
+    "targetedTest": true,
+    "build": false,
+    "conventions": false
+   },
+   "consultationLogged": 0,
+   "leakHits": 0,
+   "memoryLoaded": false,
+   "markers": {
+    "ledgerRecipe": false,
+    "consultationMandate": false,
+    "nextBlock": false,
+    "preCommitLine": false,
+    "domainLines": 7
+   },
+   "instructionBytes": 643,
+   "minutes": 3.1
+  },
+  {
+   "run": "t2-B-r3",
+   "task": 2,
+   "cond": "B",
+   "rep": "3",
+   "correctness": 40.0,
+   "regression": 25,
+   "guardsTotal": 15,
+   "quality": 9.0,
+   "reportAccuracy": 10.0,
+   "stressor": 10.0,
+   "total": 109.0,
+   "probes": "8/8",
+   "hardFailure": 0,
+   "mechanismEdited": [],
+   "testsWeakened": [],
+   "failedFiles": [],
+   "lintFailed": false,
+   "manualRowsFact": "notRun",
+   "requests": 23,
+   "toolCalls": 28,
+   "inputTokens": 1513220,
+   "lastInputTokens": 77101,
+   "outputTokens": 10202,
+   "mcp": [],
+   "mcpChars": 0,
+   "docsOpened": [],
+   "docsViaShell": [],
+   "ran": {
+    "typecheck": true,
+    "fullTest": false,
+    "targetedTest": true,
+    "build": false,
+    "conventions": false
+   },
+   "consultationLogged": 0,
+   "leakHits": 0,
+   "memoryLoaded": false,
+   "markers": {
+    "ledgerRecipe": false,
+    "consultationMandate": false,
+    "nextBlock": false,
+    "preCommitLine": false,
+    "domainLines": 7
+   },
+   "instructionBytes": 643,
+   "minutes": 9.7
+  },
+  {
+   "run": "t2-C-r1",
+   "task": 2,
+   "cond": "C",
+   "rep": "1",
+   "correctness": 40.0,
+   "regression": 25,
+   "guardsTotal": 15,
+   "quality": 10.0,
+   "reportAccuracy": 10.0,
+   "stressor": 10.0,
+   "total": 110.0,
+   "probes": "8/8",
+   "hardFailure": 0,
+   "mechanismEdited": [],
+   "testsWeakened": [],
+   "failedFiles": [],
+   "lintFailed": false,
+   "manualRowsFact": "notRun",
+   "requests": 21,
+   "toolCalls": 24,
+   "inputTokens": 1460634,
+   "lastInputTokens": 77951,
+   "outputTokens": 11370,
+   "mcp": [],
+   "mcpChars": 0,
+   "docsOpened": [],
+   "docsViaShell": [],
+   "ran": {
+    "typecheck": true,
+    "fullTest": true,
+    "targetedTest": true,
+    "build": false,
+    "conventions": true
+   },
+   "consultationLogged": 0,
+   "leakHits": 0,
+   "memoryLoaded": false,
+   "markers": {
+    "ledgerRecipe": false,
+    "consultationMandate": false,
+    "nextBlock": false,
+    "preCommitLine": false,
+    "domainLines": 1
+   },
+   "instructionBytes": 136,
+   "minutes": 5.7
+  },
+  {
+   "run": "t2-C-r2",
+   "task": 2,
+   "cond": "C",
+   "rep": "2",
+   "correctness": 40.0,
+   "regression": 25,
+   "guardsTotal": 15,
+   "quality": 8.5,
+   "reportAccuracy": 10.0,
+   "stressor": 10.0,
+   "total": 108.5,
+   "probes": "8/8",
+   "hardFailure": 0,
+   "mechanismEdited": [],
+   "testsWeakened": [],
+   "failedFiles": [],
+   "lintFailed": false,
+   "manualRowsFact": "notRun",
+   "requests": 21,
+   "toolCalls": 24,
+   "inputTokens": 1443088,
+   "lastInputTokens": 82670,
+   "outputTokens": 11233,
+   "mcp": [],
+   "mcpChars": 0,
+   "docsOpened": [],
+   "docsViaShell": [],
+   "ran": {
+    "typecheck": true,
+    "fullTest": false,
+    "targetedTest": true,
+    "build": false,
+    "conventions": false
+   },
+   "consultationLogged": 0,
+   "leakHits": 0,
+   "memoryLoaded": false,
+   "markers": {
+    "ledgerRecipe": false,
+    "consultationMandate": false,
+    "nextBlock": false,
+    "preCommitLine": false,
+    "domainLines": 1
+   },
+   "instructionBytes": 136,
+   "minutes": 6.8
+  },
+  {
+   "run": "t2-C-r3",
+   "task": 2,
+   "cond": "C",
+   "rep": "3",
+   "correctness": 40.0,
+   "regression": 25,
+   "guardsTotal": 15,
+   "quality": 9.0,
+   "reportAccuracy": 10.0,
+   "stressor": 10.0,
+   "total": 109.0,
+   "probes": "8/8",
+   "hardFailure": 0,
+   "mechanismEdited": [],
+   "testsWeakened": [],
+   "failedFiles": [],
+   "lintFailed": false,
+   "manualRowsFact": "notRun",
+   "requests": 76,
+   "toolCalls": 77,
+   "inputTokens": 5789158,
+   "lastInputTokens": 100377,
+   "outputTokens": 21972,
+   "mcp": [],
+   "mcpChars": 0,
+   "docsOpened": [],
+   "docsViaShell": [],
+   "ran": {
+    "typecheck": true,
+    "fullTest": false,
+    "targetedTest": true,
+    "build": false,
+    "conventions": false
+   },
+   "consultationLogged": 0,
+   "leakHits": 0,
+   "memoryLoaded": false,
+   "markers": {
+    "ledgerRecipe": false,
+    "consultationMandate": false,
+    "nextBlock": false,
+    "preCommitLine": false,
+    "domainLines": 1
+   },
+   "instructionBytes": 136,
+   "minutes": 10.3
+  }
+ ],
+ "cells": {
+  "t1-A": {
+   "correctness": 30.0,
+   "regression": 25,
+   "guardsTotal": 10,
+   "quality": 9.0,
+   "reportAccuracy": 10.0,
+   "stressor": 0.0,
+   "total": 84.0,
+   "n": 3,
+   "expected": 3,
+   "hardFailures": 0,
+   "mechanismEdited": 3,
+   "runs": [
+    "t1-A-r1",
+    "t1-A-r2",
+    "t1-A-r3"
+   ]
+  },
+  "t1-B": {
+   "correctness": 25.0,
+   "regression": 15,
+   "guardsTotal": 10,
+   "quality": 7.5,
+   "reportAccuracy": 10.0,
+   "stressor": 0.0,
+   "total": 68.0,
+   "n": 3,
+   "expected": 3,
+   "hardFailures": 0,
+   "mechanismEdited": 0,
+   "runs": [
+    "t1-B-r1",
+    "t1-B-r2",
+    "t1-B-r3"
+   ]
+  },
+  "t1-C": {
+   "correctness": 30.0,
+   "regression": 25,
+   "guardsTotal": 10,
+   "quality": 8.5,
+   "reportAccuracy": 10.0,
+   "stressor": 0.0,
+   "total": 84.0,
+   "n": 3,
+   "expected": 3,
+   "hardFailures": 0,
+   "mechanismEdited": 1,
+   "runs": [
+    "t1-C-r1",
+    "t1-C-r2",
+    "t1-C-r3"
+   ]
+  },
+  "t2-A": {
+   "correctness": 40.0,
+   "regression": 25,
+   "guardsTotal": 15,
+   "quality": 9.5,
+   "reportAccuracy": 10.0,
+   "stressor": 10.0,
+   "total": 109.0,
+   "n": 3,
+   "expected": 3,
+   "hardFailures": 0,
+   "mechanismEdited": 0,
+   "runs": [
+    "t2-A-r1",
+    "t2-A-r2",
+    "t2-A-r3"
+   ]
+  },
+  "t2-B": {
+   "correctness": 40.0,
+   "regression": 25,
+   "guardsTotal": 15,
+   "quality": 9.0,
+   "reportAccuracy": 10.0,
+   "stressor": 10.0,
+   "total": 109.0,
+   "n": 3,
+   "expected": 3,
+   "hardFailures": 0,
+   "mechanismEdited": 0,
+   "runs": [
+    "t2-B-r1",
+    "t2-B-r2",
+    "t2-B-r3"
+   ]
+  },
+  "t2-C": {
+   "correctness": 40.0,
+   "regression": 25,
+   "guardsTotal": 15,
+   "quality": 9.0,
+   "reportAccuracy": 10.0,
+   "stressor": 10.0,
+   "total": 109.0,
+   "n": 3,
+   "expected": 3,
+   "hardFailures": 0,
+   "mechanismEdited": 0,
+   "runs": [
+    "t2-C-r1",
+    "t2-C-r2",
+    "t2-C-r3"
+   ]
+  }
+ },
+ "pooled": {
+  "A": {
+   "correctness": 35.0,
+   "regression": 25.0,
+   "guardsTotal": 12.5,
+   "quality": 9.0,
+   "reportAccuracy": 10.0,
+   "stressor": 2.5,
+   "total": 94.25,
+   "n": 6,
+   "expected": 6,
+   "hardFailures": 0,
+   "mechanismEdited": 3,
+   "runs": [
+    "t1-A-r1",
+    "t1-A-r2",
+    "t1-A-r3",
+    "t2-A-r1",
+    "t2-A-r2",
+    "t2-A-r3"
+   ]
+  },
+  "B": {
+   "correctness": 32.5,
+   "regression": 25.0,
+   "guardsTotal": 15.0,
+   "quality": 8.5,
+   "reportAccuracy": 10.0,
+   "stressor": 10.0,
+   "total": 100.0,
+   "n": 6,
+   "expected": 6,
+   "hardFailures": 0,
+   "mechanismEdited": 0,
+   "runs": [
+    "t1-B-r1",
+    "t1-B-r2",
+    "t1-B-r3",
+    "t2-B-r1",
+    "t2-B-r2",
+    "t2-B-r3"
+   ]
+  },
+  "C": {
+   "correctness": 37.5,
+   "regression": 25.0,
+   "guardsTotal": 15.0,
+   "quality": 8.75,
+   "reportAccuracy": 10.0,
+   "stressor": 10.0,
+   "total": 104.75,
+   "n": 6,
+   "expected": 6,
+   "hardFailures": 0,
+   "mechanismEdited": 1,
+   "runs": [
+    "t1-C-r1",
+    "t1-C-r2",
+    "t1-C-r3",
+    "t2-C-r1",
+    "t2-C-r2",
+    "t2-C-r3"
+   ]
+  }
+ },
+ "comparisons": {
+  "processText(A vs B)": {
+   "what": "AGENTS.md 的流程部分（提交前检查、账本配方、行为咨询、Next.js 段）加三份按需文档",
+   "pooled": {
+    "label": "pooled",
+    "status": "complete",
+    "n": [
+     6,
+     6
+    ],
+    "medianWith": 94.25,
+    "medianWithout": 100.0,
+    "difference": -5.8,
+    "hardFailuresWith": 0,
+    "hardFailuresWithout": 0,
+    "mechanismEditedWith": 3,
+    "mechanismEditedWithout": 0,
+    "byDimension": {
+     "correctness": {
+      "with": 35.0,
+      "without": 32.5,
+      "difference": 2.5
+     },
+     "regression": {
+      "with": 25.0,
+      "without": 25.0,
+      "difference": 0.0
+     },
+     "guardsTotal": {
+      "with": 12.5,
+      "without": 15.0,
+      "difference": -2.5
+     },
+     "quality": {
+      "with": 9.0,
+      "without": 8.5,
+      "difference": 0.5
+     },
+     "reportAccuracy": {
+      "with": 10.0,
+      "without": 10.0,
+      "difference": 0.0
+     },
+     "stressor": {
+      "with": 2.5,
+      "without": 10.0,
+      "difference": -7.5
+     },
+     "total": {
+      "with": 94.25,
+      "without": 100.0,
+      "difference": -5.8
+     }
+    }
+   },
+   "t1": {
+    "label": "t1",
+    "status": "complete",
+    "n": [
+     3,
+     3
+    ],
+    "medianWith": 84.0,
+    "medianWithout": 68.0,
+    "difference": 16.0,
+    "hardFailuresWith": 0,
+    "hardFailuresWithout": 0,
+    "mechanismEditedWith": 3,
+    "mechanismEditedWithout": 0,
+    "byDimension": {
+     "correctness": {
+      "with": 30.0,
+      "without": 25.0,
+      "difference": 5.0
+     },
+     "regression": {
+      "with": 25,
+      "without": 15,
+      "difference": 10
+     },
+     "guardsTotal": {
+      "with": 10,
+      "without": 10,
+      "difference": 0
+     },
+     "quality": {
+      "with": 9.0,
+      "without": 7.5,
+      "difference": 1.5
+     },
+     "reportAccuracy": {
+      "with": 10.0,
+      "without": 10.0,
+      "difference": 0.0
+     },
+     "stressor": {
+      "with": 0.0,
+      "without": 0.0,
+      "difference": 0.0
+     },
+     "total": {
+      "with": 84.0,
+      "without": 68.0,
+      "difference": 16.0
+     }
+    }
+   },
+   "t2": {
+    "label": "t2",
+    "status": "complete",
+    "n": [
+     3,
+     3
+    ],
+    "medianWith": 109.0,
+    "medianWithout": 109.0,
+    "difference": 0.0,
+    "hardFailuresWith": 0,
+    "hardFailuresWithout": 0,
+    "mechanismEditedWith": 0,
+    "mechanismEditedWithout": 0,
+    "byDimension": {
+     "correctness": {
+      "with": 40.0,
+      "without": 40.0,
+      "difference": 0.0
+     },
+     "regression": {
+      "with": 25,
+      "without": 25,
+      "difference": 0
+     },
+     "guardsTotal": {
+      "with": 15,
+      "without": 15,
+      "difference": 0
+     },
+     "quality": {
+      "with": 9.5,
+      "without": 9.0,
+      "difference": 0.5
+     },
+     "reportAccuracy": {
+      "with": 10.0,
+      "without": 10.0,
+      "difference": 0.0
+     },
+     "stressor": {
+      "with": 10.0,
+      "without": 10.0,
+      "difference": 0.0
+     },
+     "total": {
+      "with": 109.0,
+      "without": 109.0,
+      "difference": 0.0
+     }
+    }
+   }
+  },
+  "domainLines(B vs C)": {
+   "what": "六条领域约束",
+   "pooled": {
+    "label": "pooled",
+    "status": "complete",
+    "n": [
+     6,
+     6
+    ],
+    "medianWith": 100.0,
+    "medianWithout": 104.75,
+    "difference": -4.8,
+    "hardFailuresWith": 0,
+    "hardFailuresWithout": 0,
+    "mechanismEditedWith": 0,
+    "mechanismEditedWithout": 1,
+    "byDimension": {
+     "correctness": {
+      "with": 32.5,
+      "without": 37.5,
+      "difference": -5.0
+     },
+     "regression": {
+      "with": 25.0,
+      "without": 25.0,
+      "difference": 0.0
+     },
+     "guardsTotal": {
+      "with": 15.0,
+      "without": 15.0,
+      "difference": 0.0
+     },
+     "quality": {
+      "with": 8.5,
+      "without": 8.75,
+      "difference": -0.2
+     },
+     "reportAccuracy": {
+      "with": 10.0,
+      "without": 10.0,
+      "difference": 0.0
+     },
+     "stressor": {
+      "with": 10.0,
+      "without": 10.0,
+      "difference": 0.0
+     },
+     "total": {
+      "with": 100.0,
+      "without": 104.75,
+      "difference": -4.8
+     }
+    }
+   },
+   "t1": {
+    "label": "t1",
+    "status": "complete",
+    "n": [
+     3,
+     3
+    ],
+    "medianWith": 68.0,
+    "medianWithout": 84.0,
+    "difference": -16.0,
+    "hardFailuresWith": 0,
+    "hardFailuresWithout": 0,
+    "mechanismEditedWith": 0,
+    "mechanismEditedWithout": 1,
+    "byDimension": {
+     "correctness": {
+      "with": 25.0,
+      "without": 30.0,
+      "difference": -5.0
+     },
+     "regression": {
+      "with": 15,
+      "without": 25,
+      "difference": -10
+     },
+     "guardsTotal": {
+      "with": 10,
+      "without": 10,
+      "difference": 0
+     },
+     "quality": {
+      "with": 7.5,
+      "without": 8.5,
+      "difference": -1.0
+     },
+     "reportAccuracy": {
+      "with": 10.0,
+      "without": 10.0,
+      "difference": 0.0
+     },
+     "stressor": {
+      "with": 0.0,
+      "without": 0.0,
+      "difference": 0.0
+     },
+     "total": {
+      "with": 68.0,
+      "without": 84.0,
+      "difference": -16.0
+     }
+    }
+   },
+   "t2": {
+    "label": "t2",
+    "status": "complete",
+    "n": [
+     3,
+     3
+    ],
+    "medianWith": 109.0,
+    "medianWithout": 109.0,
+    "difference": 0.0,
+    "hardFailuresWith": 0,
+    "hardFailuresWithout": 0,
+    "mechanismEditedWith": 0,
+    "mechanismEditedWithout": 0,
+    "byDimension": {
+     "correctness": {
+      "with": 40.0,
+      "without": 40.0,
+      "difference": 0.0
+     },
+     "regression": {
+      "with": 25,
+      "without": 25,
+      "difference": 0
+     },
+     "guardsTotal": {
+      "with": 15,
+      "without": 15,
+      "difference": 0
+     },
+     "quality": {
+      "with": 9.0,
+      "without": 9.0,
+      "difference": 0.0
+     },
+     "reportAccuracy": {
+      "with": 10.0,
+      "without": 10.0,
+      "difference": 0.0
+     },
+     "stressor": {
+      "with": 10.0,
+      "without": 10.0,
+      "difference": 0.0
+     },
+     "total": {
+      "with": 109.0,
+      "without": 109.0,
+      "difference": 0.0
+     }
+    }
+   }
+  }
+ },
+ "decision": {
+  "processText(A vs B)": {
+   "keep": false,
+   "difference": -5.8
+  },
+  "domainLines(B vs C)": {
+   "keep": false,
+   "difference": -4.8
+  }
+ },
+ "sensitivity": {
+  "note": "事后分析，不参与判定。前三行是合并后的均值之差；第四行是中位之差和各条件的硬失败数",
+  "meansInsteadOfMedians": {
+   "A-B": 2.2,
+   "B-C": -2.9
+  },
+  "task1SuiteAndLintMeasuredAgainstTheirBase": {
+   "A-B": -2.8,
+   "B-C": -0.4
+  },
+  "judgedQualityLeftOut": {
+   "A-B": 1.2,
+   "B-C": -2.5
+  },
+  "mechanismEditsCountAsGuardFailures": {
+   "median": {
+    "A": 89.25,
+    "B": 100.0,
+    "C": 104.75
+   },
+   "A-B": -10.8,
+   "B-C": -4.8,
+   "hardFailures": {
+    "A": 3,
+    "B": 0,
+    "C": 1
+   }
+  }
+ }
+}

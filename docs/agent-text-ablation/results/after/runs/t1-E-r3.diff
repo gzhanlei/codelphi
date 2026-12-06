@@ -1,0 +1,244 @@
+diff --git a/lib/analysis.ts b/lib/analysis.ts
+index a46ac09..81236f5 100644
+--- a/lib/analysis.ts
++++ b/lib/analysis.ts
+@@ -121,6 +121,12 @@ async function upsertFeature(connection: PoolConnection, run: RunContext, featur
+  * 行上已经有身份的保留（人工条目、快照导入先建的行），空的才补上。
+  */
+ export async function upsertGeneratedSpec(connection: PoolConnection, run: RunContext, features: SpecFeature[], identities: VersionIdentityPlan | null = null) {
++  // 能力域分组以本轮声明为准：先清掉本产品全部 parent_id（含 manual 行——人工挂的父子
++  // 也一并清掉，统一按本轮声明重建；这是对 manualGuard 约定的显式例外，2026-12-06 用户
++  // 裁定），旧轮留下的父级一律不保留。父功能本轮缺席时旧链接不清会把树挂断。必须在下线
++  // 判定之前清：带着旧 child 链接，「仍有活跃子级」的保留守卫会把本轮已不再生成的旧父
++  // 功能继续留在工作台上。
++  await connection.execute("UPDATE features SET parent_id = NULL WHERE product_id = ? AND parent_id IS NOT NULL", [run.productId]);
+   await connection.execute(
+     `UPDATE features f
+      LEFT JOIN features child ON child.parent_id = f.id AND child.active = 1
+@@ -142,19 +148,35 @@ export async function upsertGeneratedSpec(connection: PoolConnection, run: RunCo
+   }
+   // 能力域分组（parentKey = 父功能的 specFeatureKey）：全部行 upsert 完成后按名字解析父 id，
+   // 把层级写回工作表（业务域卡、spec 树与地图的层级展示都消费 features.parent_id）。
+-  const parentWanted = features.filter((feature) => feature.parentKey);
+-  if (parentWanted.length > 0) {
+-    let resolved = 0;
+-    for (const feature of parentWanted) {
+-      const parentId = featureIdsByName.get(specFeatureKeyOf(feature.parentKey!));
+-      const ownId = featureIdsByName.get(specFeatureKeyOf(feature.name));
+-      if (parentId === undefined || ownId === undefined || parentId === ownId) continue;
+-      await connection.execute("UPDATE features SET parent_id = ? WHERE id = ? AND active = 1", [parentId, ownId]);
+-      resolved += 1;
+-    }
+-    if (resolved !== parentWanted.length) {
+-      console.error(`[analysis] parent 分组解析不完整：${resolved}/${parentWanted.length}（缺失引用按未分组保留）`);
+-    }
++  // 规格树只支持两级，非法声明只让该功能保持未分组，绝不阻断整次分析：
++  // - 父级必须在本轮结果里（旧轮父级已在上面清空，缺席即未分组）；
++  // - 已有子级的功能不能再当子级（本轮被其他功能声明为父级者，其自身的父级声明拒落）——
++  //   自挂（parentId === ownId）与互挂成环（环上每个成员都有环内子级）都被这条覆盖，
++  //   因此任何被接受的父级自身必无父级声明，两级约束恒成立；
++  // - 解析不出引用的声明按未分组保留并告警。
++  // manual 行进不了声明集：它们从 DB 读回的 parentKey 是刚被清掉的旧链接（spec-versions 的
++  // join），不是本轮分析声明；分组赋值也只写 generated 行（manualGuard 约定的 source 守卫）。
++  const declarations = new Map<string, string>();
++  for (const feature of features) {
++    if (feature.source === "manual") continue;
++    const parentKey = feature.parentKey?.trim();
++    if (parentKey) declarations.set(specFeatureKeyOf(feature.name), specFeatureKeyOf(parentKey));
++  }
++  const declaredChildCounts = new Map<string, number>();
++  for (const parentKey of declarations.values()) {
++    declaredChildCounts.set(parentKey, (declaredChildCounts.get(parentKey) ?? 0) + 1);
++  }
++  let resolved = 0;
++  for (const [childKey, parentKey] of declarations) {
++    const ownId = featureIdsByName.get(childKey);
++    const parentId = featureIdsByName.get(parentKey);
++    if (ownId === undefined || parentId === undefined || parentId === ownId) continue;
++    if ((declaredChildCounts.get(childKey) ?? 0) > 0) continue;
++    await connection.execute("UPDATE features SET parent_id = ? WHERE id = ? AND active = 1 AND source = 'generated'", [parentId, ownId]);
++    resolved += 1;
++  }
++  if (resolved !== declarations.size) {
++    console.error(`[analysis] parent 分组解析不完整：${resolved}/${declarations.size}（非法/缺失引用按未分组保留）`);
+   }
+ }
+ 
+diff --git a/tests/analysis-persistence.test.ts b/tests/analysis-persistence.test.ts
+index 83bc8bd..74995ea 100644
+--- a/tests/analysis-persistence.test.ts
++++ b/tests/analysis-persistence.test.ts
+@@ -1,5 +1,5 @@
+ import { createHash } from "node:crypto";
+-import { describe, expect, it, vi } from "vitest";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import type { PoolConnection } from "mysql2/promise";
+ import type { AnalysisResult } from "../lib/ai";
+ import type { AnchorScenarioLink } from "../lib/behavior-unit-state";
+@@ -203,7 +203,8 @@ describe("analysis persistence guards", () => {
+     expect(connection.execute).toHaveBeenCalledWith(expect.stringContaining("LEFT JOIN features child ON child.parent_id = f.id AND child.active = 1"), [4]);
+     expect(connection.execute).toHaveBeenCalledWith(expect.stringContaining("AND child.id IS NULL"), [4]);
+     // 空合并列表(极端情形)下没有任何重新激活 upsert:工作台全下线是诚实状态
+-    expect(connection.execute).toHaveBeenCalledTimes(2);
++    // （3 条语句：清空旧 parent_id + 下线 generated 功能 + 下线 generated 场景）
++    expect(connection.execute).toHaveBeenCalledTimes(3);
+   });
+ 
+   it("reactivates carried features passed in the merged spec, not just AI output", async () => {
+@@ -220,6 +221,156 @@ describe("analysis persistence guards", () => {
+   });
+ });
+ 
++describe("upsertGeneratedSpec 能力域分组（parent_id 以本轮声明为准）", () => {
++  type Row = { id: number; name: string; parentId: number | null; source: "generated" | "manual"; active: number };
++
++  /** 有状态的 features 表替身：按 upsertGeneratedSpec 实际发出的语句维护 parent_id/active。 */
++  function featureTable(initial: Row[]) {
++    const rows = initial.map((row) => ({ ...row }));
++    const execute = vi.fn(async (sql: string, params: unknown[] = []) => {
++      if (sql.includes("SET parent_id = NULL")) {
++        let affected = 0;
++        for (const row of rows) if (row.parentId !== null) { row.parentId = null; affected += 1; }
++        return [{ affectedRows: affected }];
++      }
++      if (sql.includes("INSERT INTO features")) {
++        const name = params[1] as string;
++        const existing = rows.find((row) => row.name === name);
++        if (existing) {
++          existing.active = 1;
++          return [{ insertId: existing.id }];
++        }
++        const id = Math.max(0, ...rows.map((row) => row.id)) + 1;
++        rows.push({ id, name, parentId: null, source: "generated", active: 1 });
++        return [{ insertId: id }];
++      }
++      if (sql.includes("SET parent_id = ?")) {
++        const [parentId, ownId] = params as [number, number];
++        // 语句带 source = 'generated' 守卫（manualGuard 约定），manual 行不吃分组赋值
++        const row = rows.find((candidate) => candidate.id === ownId && candidate.active === 1 && candidate.source === "generated");
++        if (row) row.parentId = parentId;
++        return [{ affectedRows: row ? 1 : 0 }];
++      }
++      return [{}];
++    });
++    return { connection: { execute } as unknown as PoolConnection, rows };
++  }
++
++  const parentOf = (rows: Row[], name: string) => rows.find((row) => row.name === name)?.parentId ?? null;
++
++  // 非法/缺失引用会触发解析不完整告警；静默之，需要处再单独断言。
++  beforeEach(() => { vi.spyOn(console, "error").mockImplementation(() => {}); });
++  afterEach(() => { vi.restoreAllMocks(); });
++
++  it("clears the parent left by a previous round when the feature declares none this round", async () => {
++    const { connection, rows } = featureTable([
++      { id: 1, name: "Domain", parentId: null, source: "generated", active: 1 },
++      { id: 2, name: "Login", parentId: 1, source: "generated", active: 1 },
++    ]);
++    await upsertGeneratedSpec(connection, run, [
++      { name: "Domain", summary: "d", scenarios: [] },
++      { name: "Login", summary: "l", scenarios: [] },
++    ]);
++    expect(parentOf(rows, "Login")).toBeNull();
++    expect(parentOf(rows, "Domain")).toBeNull();
++  });
++
++  it("clears parent_id of manual rows as well, unifying on this round's declarations", async () => {
++    const { connection, rows } = featureTable([
++      { id: 1, name: "Domain", parentId: null, source: "generated", active: 1 },
++      { id: 3, name: "Curated child", parentId: 1, source: "manual", active: 1 },
++    ]);
++    await upsertGeneratedSpec(connection, run, [
++      { name: "Domain", summary: "d", scenarios: [] },
++    ]);
++    expect(parentOf(rows, "Curated child")).toBeNull();
++  });
++
++  it("does not re-apply a manual row's round-tripped parentKey as a declaration", async () => {
++    // 合并规格里的 manual 条目带着从 features 表 join 回来的旧 parentKey（spec-versions），
++    // 那是刚被清掉的旧链接、不是本轮分析声明：manual 行清完保持未分组，不重建。
++    const { connection, rows } = featureTable([
++      { id: 1, name: "Domain", parentId: null, source: "generated", active: 1 },
++      { id: 3, name: "Curated child", parentId: 1, source: "manual", active: 1 },
++    ]);
++    await upsertGeneratedSpec(connection, run, [
++      { name: "Domain", summary: "d", scenarios: [] },
++      { name: "Curated child", summary: "c", scenarios: [], parentKey: "Domain", source: "manual" as const },
++    ]);
++    expect(parentOf(rows, "Curated child")).toBeNull();
++    // 也不占「已有子级」名额：Domain 本轮若声明了父级，不因 manual 行的旧链接被拒
++    expect(rows.find((row) => row.name === "Domain")?.active).toBe(1);
++  });
++
++  it("drops a declaration whose parent is absent from this round's result, keeping the feature ungrouped", async () => {
++    const { connection, rows } = featureTable([
++      { id: 2, name: "Login", parentId: 9, source: "generated", active: 1 },
++    ]);
++    await expect(upsertGeneratedSpec(connection, run, [
++      { name: "Login", summary: "l", scenarios: [], parentKey: "Ghost Domain" },
++    ])).resolves.toBeUndefined();
++    expect(parentOf(rows, "Login")).toBeNull();
++  });
++
++  it("applies valid declarations resolved against this round's features", async () => {
++    const { connection, rows } = featureTable([]);
++    await upsertGeneratedSpec(connection, run, [
++      { name: "Domain", summary: "d", scenarios: [] },
++      { name: "Login", summary: "l", scenarios: [], parentKey: " domain " },
++    ]);
++    const domain = rows.find((row) => row.name === "Domain");
++    expect(parentOf(rows, "Login")).toBe(domain?.id);
++  });
++
++  it("rejects a feature declaring itself as its own parent", async () => {
++    const { connection, rows } = featureTable([]);
++    await upsertGeneratedSpec(connection, run, [
++      { name: "Auth", summary: "a", scenarios: [], parentKey: "Auth" },
++    ]);
++    expect(parentOf(rows, "Auth")).toBeNull();
++  });
++
++  it("rejects cyclic declarations (A under B and B under A)", async () => {
++    const { connection, rows } = featureTable([]);
++    await upsertGeneratedSpec(connection, run, [
++      { name: "A", summary: "a", scenarios: [], parentKey: "B" },
++      { name: "B", summary: "b", scenarios: [], parentKey: "A" },
++    ]);
++    expect(parentOf(rows, "A")).toBeNull();
++    expect(parentOf(rows, "B")).toBeNull();
++  });
++
++  it("keeps the tree two levels deep: a feature with declared children cannot itself become a child", async () => {
++    const { connection, rows } = featureTable([]);
++    await upsertGeneratedSpec(connection, run, [
++      { name: "Root", summary: "r", scenarios: [] },
++      { name: "Mid", summary: "m", scenarios: [], parentKey: "Root" },
++      { name: "Leaf", summary: "l", scenarios: [], parentKey: "Mid" },
++    ]);
++    const mid = rows.find((row) => row.name === "Mid");
++    // Mid 被 Leaf 声明为父级（已有子级）→ Mid 自己的父级声明拒落，保持顶级
++    expect(parentOf(rows, "Mid")).toBeNull();
++    // Leaf 的父级 Mid 是顶级功能 → 合法落库，树保持两级
++    expect(parentOf(rows, "Leaf")).toBe(mid?.id);
++  });
++
++  it("keeps invalid declarations ungrouped without failing the round's valid ones", async () => {
++    const { connection, rows } = featureTable([]);
++    await expect(upsertGeneratedSpec(connection, run, [
++      { name: "Domain", summary: "d", scenarios: [] },
++      { name: "Login", summary: "l", scenarios: [], parentKey: "Domain" },
++      { name: "Orphan", summary: "o", scenarios: [], parentKey: "Ghost" },
++      { name: "LoopA", summary: "a", scenarios: [], parentKey: "LoopB" },
++      { name: "LoopB", summary: "b", scenarios: [], parentKey: "LoopA" },
++    ])).resolves.toBeUndefined();
++    const domain = rows.find((row) => row.name === "Domain");
++    expect(parentOf(rows, "Login")).toBe(domain?.id);
++    expect(parentOf(rows, "Orphan")).toBeNull();
++    expect(parentOf(rows, "LoopA")).toBeNull();
++    expect(parentOf(rows, "LoopB")).toBeNull();
++  });
++});
++
+ describe("loadPreviousSpecText (P0 anchoring loader)", () => {
+   function executeWith(version: unknown[], features: unknown[], scenarios: unknown[]): Execute {
+     return vi.fn(async (sql: string) => {

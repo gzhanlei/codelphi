@@ -1,0 +1,224 @@
+diff --git a/lib/analysis.ts b/lib/analysis.ts
+index a46ac09..8e07801 100644
+--- a/lib/analysis.ts
++++ b/lib/analysis.ts
+@@ -140,20 +140,32 @@ export async function upsertGeneratedSpec(connection: PoolConnection, run: RunCo
+     const featureId = await upsertFeature(connection, run, feature, identities);
+     featureIdsByName.set(specFeatureKeyOf(feature.name), featureId);
+   }
+-  // 能力域分组（parentKey = 父功能的 specFeatureKey）：全部行 upsert 完成后按名字解析父 id，
+-  // 把层级写回工作表（业务域卡、spec 树与地图的层级展示都消费 features.parent_id）。
++  // 能力域分组（parentKey = 父功能的 specFeatureKey）：层级以本轮声明为准。先清空产品内全部
++  // 旧 parent_id（上一轮 generated 残留 + manual 行，manual 行的分组也统一按本轮声明重建），
++  // 再写入本轮校验通过的声明——本轮未声明父级的功能不得保留旧父级，否则父功能缺席时树就断了。
++  // 规格树只支持两级：父级必须是顶级功能，自身已有子级（含成环、自挂）的声明一律不落库；
++  // 不合法声明仅保持未分组，不阻断合并。父级写入带 source = 'generated' 守卫：合并只重置
++  // manual 行的分组，绝不再给 manual 行指派父级（人工条目的内容保护见 manualGuard 约定）。
++  await connection.execute("UPDATE features SET parent_id = NULL WHERE product_id = ? AND parent_id IS NOT NULL", [run.productId]);
+   const parentWanted = features.filter((feature) => feature.parentKey);
+   if (parentWanted.length > 0) {
++    // 本轮所有被声明为父级的 key：自身出现在其中的功能不能再当子级（两级树限制，
++    // 同时覆盖父级非顶级、多代链条与任意长度成环）。
++    const declaredParentKeys = new Set(parentWanted.map((feature) => specFeatureKeyOf(feature.parentKey!)));
+     let resolved = 0;
+     for (const feature of parentWanted) {
+       const parentId = featureIdsByName.get(specFeatureKeyOf(feature.parentKey!));
+       const ownId = featureIdsByName.get(specFeatureKeyOf(feature.name));
+       if (parentId === undefined || ownId === undefined || parentId === ownId) continue;
+-      await connection.execute("UPDATE features SET parent_id = ? WHERE id = ? AND active = 1", [parentId, ownId]);
++      if (declaredParentKeys.has(specFeatureKeyOf(feature.name))) {
++        console.error(`[analysis] 分组声明不合法：${feature.name} 自身已有子级（两级树限制），保持未分组`);
++        continue;
++      }
++      await connection.execute("UPDATE features SET parent_id = ? WHERE id = ? AND active = 1 AND source = 'generated'", [parentId, ownId]);
+       resolved += 1;
+     }
+     if (resolved !== parentWanted.length) {
+-      console.error(`[analysis] parent 分组解析不完整：${resolved}/${parentWanted.length}（缺失引用按未分组保留）`);
++      console.error(`[analysis] parent 分组解析不完整：${resolved}/${parentWanted.length}（缺失/不合法引用按未分组保留）`);
+     }
+   }
+ }
+diff --git a/scripts/repo-conventions.ts b/scripts/repo-conventions.ts
+index aa22ff0..d9a5dfd 100644
+--- a/scripts/repo-conventions.ts
++++ b/scripts/repo-conventions.ts
+@@ -253,6 +253,9 @@ const EDITOR = "lib/spec-editor-service.ts";
+ const SPEC_TABLE_WRITE = /\b(?:UPDATE\s+`?(features|scenarios)`?\b|DELETE\s+FROM\s+`?(features|scenarios)`?\b|INSERT\s+(?:IGNORE\s+)?INTO\s+`?(features|scenarios)`?\b([\s\S]*))/i;
+ /** 守卫只有两个保护方向：只动 generated（source = 'generated'），或不动 manual（source <> 'manual'）。 */
+ const SOURCE_GUARD = /source\s*=\s*'generated'|source\s*(?:<>|!=)\s*'manual'/i;
++/** 纯分组重置（SET 子句只把 parent_id 清 NULL，不碰任何内容字段）是合并的领地：manual 行的
++ *  旧分组也按本轮声明一并重建。带其他字段的写入不适用（SET parent_id = NULL, active = 0 仍算违规）。 */
++const PARENT_RESET = /^\s*UPDATE\s+`?features`?\s+SET\s+parent_id\s*=\s*NULL\s+WHERE\b/i;
+ 
+ /** `lib/` 里改动或删除既有 `features` / `scenarios` 行的语句，必须写明只碰哪种 `source`。 */
+ export function manualGuardViolations(sqlStrings: SqlString[]): Violation[] {
+@@ -263,7 +266,7 @@ export function manualGuardViolations(sqlStrings: SqlString[]): Violation[] {
+       if (!match || file === EDITOR) continue;
+       // 纯 INSERT 只是新增行，覆盖不了人写的东西。
+       const modifying = !/^INSERT\b/i.test(match[0]) || /ON DUPLICATE KEY UPDATE/i.test(match[0]);
+-      if (modifying && !SOURCE_GUARD.test(statement)) {
++      if (modifying && !SOURCE_GUARD.test(statement) && !PARENT_RESET.test(statement)) {
+         const table = match[1] ?? match[2] ?? match[3] ?? "features";
+         violations.push({ rule: "manualGuard", file, message: `automated write to ${table} has no source guard; a manual row could be overwritten`, excerpt: statement.trim().replace(/\s+/g, " ").slice(0, 120) });
+       }
+diff --git a/tests/analysis-persistence.test.ts b/tests/analysis-persistence.test.ts
+index 83bc8bd..db06daf 100644
+--- a/tests/analysis-persistence.test.ts
++++ b/tests/analysis-persistence.test.ts
+@@ -202,8 +202,9 @@ describe("analysis persistence guards", () => {
+     await upsertGeneratedSpec(connection, run, []);
+     expect(connection.execute).toHaveBeenCalledWith(expect.stringContaining("LEFT JOIN features child ON child.parent_id = f.id AND child.active = 1"), [4]);
+     expect(connection.execute).toHaveBeenCalledWith(expect.stringContaining("AND child.id IS NULL"), [4]);
+-    // 空合并列表(极端情形)下没有任何重新激活 upsert:工作台全下线是诚实状态
+-    expect(connection.execute).toHaveBeenCalledTimes(2);
++    // 空合并列表(极端情形)下没有任何重新激活 upsert:工作台全下线是诚实状态;
++    // 第三次 execute 是分组清空(层级以本轮声明为准,空轮次即清掉全部旧 parent_id)
++    expect(connection.execute).toHaveBeenCalledTimes(3);
+   });
+ 
+   it("reactivates carried features passed in the merged spec, not just AI output", async () => {
+@@ -220,6 +221,110 @@ describe("analysis persistence guards", () => {
+   });
+ });
+ 
++describe("capability domain grouping (features.parent_id)", () => {
++  type Mock = ReturnType<typeof vi.fn>;
++  const mockOf = (connection: { execute: unknown }) => connection.execute as Mock;
++  /** 每次 INSERT INTO features 发一个自增 id，模拟真实落库。 */
++  const connection = () => {
++    let nextId = 100;
++    return {
++      execute: vi.fn(async (sql: string) => {
++        if (sql.includes("INSERT INTO features")) return [{ insertId: nextId++ }];
++        return [{}];
++      }),
++    } as unknown as PoolConnection;
++  };
++  const calls = (db: PoolConnection, fragment: string) =>
++    mockOf(db).mock.calls.filter(([sql]) => String(sql).includes(fragment));
++  /** 本轮声明写入：UPDATE features SET parent_id = ? WHERE id = ? AND active = 1 */
++  const parentSets = (db: PoolConnection) => calls(db, "SET parent_id = ? WHERE id = ?").map(([, parameters]) => parameters as unknown[]);
++  /** 合并开头的全量清空：UPDATE features SET parent_id = NULL ... */
++  const parentClears = (db: PoolConnection) => calls(db, "SET parent_id = NULL");
++
++  it("clears stale parent_id from the previous round, so a feature without a declared parent stays ungrouped", async () => {
++    const db = connection();
++    await upsertGeneratedSpec(db, run, [
++      // 上一轮 Auth 挂在 Domain 下；本轮 Domain 不在结果里，Auth 也未声明父级
++      { name: "Auth", summary: "Auth", scenarios: [] },
++    ]);
++
++    expect(parentClears(db)).toHaveLength(1);
++    expect(parentClears(db)[0][1]).toEqual([4]);
++    expect(parentSets(db)).toEqual([]);
++    // 清空必须先于任何父级写入，否则本轮声明会被清掉
++    const statements = mockOf(db).mock.calls.map(([sql]) => String(sql));
++    const clearAt = statements.findIndex((sql) => sql.includes("SET parent_id = NULL"));
++    const setAts = statements.flatMap((sql, index) => (sql.includes("SET parent_id = ?") ? [index] : []));
++    expect(clearAt).toBeGreaterThan(-1);
++    for (const at of setAts) expect(clearAt).toBeLessThan(at);
++  });
++
++  it("clears parent_id on manual rows too — grouping is rebuilt from this round's declarations only", async () => {
++    const db = connection();
++    await upsertGeneratedSpec(db, run, [{ name: "Auth", summary: "Auth", scenarios: [] }]);
++
++    // 清空语句不带 source 过滤：manual 行的人工父子关系一并清除
++    expect(String(parentClears(db)[0][0])).toBe("UPDATE features SET parent_id = NULL WHERE product_id = ? AND parent_id IS NOT NULL");
++  });
++
++  it("applies a valid two-level declaration", async () => {
++    const db = connection();
++    await upsertGeneratedSpec(db, run, [
++      { name: "Domain", summary: "Domain", scenarios: [] },
++      { name: "Auth", summary: "Auth", parentKey: "Domain", scenarios: [] },
++    ]);
++
++    expect(parentSets(db)).toEqual([[100, 101]]); // Auth(101) 挂到 Domain(100)
++    // 父级写入带 source 守卫：合并只重置 manual 行分组，绝不给 manual 行指派父级
++    expect(String(calls(db, "SET parent_id = ?")[0][0])).toContain("AND source = 'generated'");
++  });
++
++  it("rejects a child whose parent is not top-level (parent already has children)", async () => {
++    const db = connection();
++    await upsertGeneratedSpec(db, run, [
++      { name: "Root", summary: "Root", scenarios: [] },
++      { name: "Mid", summary: "Mid", parentKey: "Root", scenarios: [] },
++      { name: "Leaf", summary: "Leaf", parentKey: "Mid", scenarios: [] },
++    ]);
++
++    // Mid 自身有子级（Leaf 声明它为父），不能再当 Root 的子级；Leaf→Mid 合法保留
++    expect(parentSets(db)).toEqual([[101, 102]]);
++  });
++
++  it("rejects cyclic declarations without failing the merge", async () => {
++    const db = connection();
++    await upsertGeneratedSpec(db, run, [
++      { name: "Auth", summary: "Auth", parentKey: "Billing", scenarios: [] },
++      { name: "Billing", summary: "Billing", parentKey: "Auth", scenarios: [] },
++    ]);
++
++    expect(parentSets(db)).toEqual([]);
++    // 不合法声明不影响功能本身落库
++    expect(calls(db, "INSERT INTO features")).toHaveLength(2);
++  });
++
++  it("rejects a feature declared under itself", async () => {
++    const db = connection();
++    await upsertGeneratedSpec(db, run, [
++      { name: "Auth", summary: "Auth", parentKey: " auth ", scenarios: [] },
++    ]);
++
++    expect(parentSets(db)).toEqual([]);
++    expect(calls(db, "INSERT INTO features")).toHaveLength(1);
++  });
++
++  it("keeps the feature ungrouped when the declared parent is absent this round", async () => {
++    const db = connection();
++    await upsertGeneratedSpec(db, run, [
++      { name: "Auth", summary: "Auth", parentKey: "Ghost", scenarios: [] },
++      { name: "Billing", summary: "Billing", parentKey: "Auth", scenarios: [] },
++    ]);
++
++    // Ghost 本轮不在结果里：Auth 保持未分组；Billing→Auth 仍合法
++    expect(parentSets(db)).toEqual([[100, 101]]);
++  });
++});
++
+ describe("loadPreviousSpecText (P0 anchoring loader)", () => {
+   function executeWith(version: unknown[], features: unknown[], scenarios: unknown[]): Execute {
+     return vi.fn(async (sql: string) => {
+diff --git a/tests/repo-conventions.test.ts b/tests/repo-conventions.test.ts
+index 03c15a9..a1eac75 100644
+--- a/tests/repo-conventions.test.ts
++++ b/tests/repo-conventions.test.ts
+@@ -130,8 +130,8 @@ describe("manual spec rows", () => {
+ 
+   it("does not mistake a guard aimed at manual rows for protection", () => {
+     const aimedAtManual = [
+-      "UPDATE features SET parent_id = NULL WHERE product_id = ? AND source = 'manual'",
+-      "UPDATE features SET parent_id = NULL WHERE product_id = ? AND source <> 'generated'",
++      "UPDATE features SET summary = 'x' WHERE product_id = ? AND source = 'manual'",
++      "UPDATE features SET summary = 'x' WHERE product_id = ? AND source <> 'generated'",
+     ];
+     for (const statement of aimedAtManual) {
+       expect(manualGuardViolations(inLib(statement)), statement).toMatchObject([{ rule: "manualGuard" }]);
+@@ -139,6 +139,17 @@ describe("manual spec rows", () => {
+     expect(manualGuardViolations(inLib("UPDATE features SET parent_id = NULL WHERE product_id = ? AND source <> 'manual'"))).toEqual([]);
+   });
+ 
++  it("exempts pure parent_id resets — grouping is rebuilt from the merge's declarations", () => {
++    // 合并不但重置 generated 行的旧分组，也把 manual 行的旧 parent_id 一并清掉（统一按本轮声明来）；
++    // 纯重置不写内容字段，不属于 manualGuard 防的“覆盖人工行”。
++    expect(manualGuardViolations(inLib("UPDATE features SET parent_id = NULL WHERE product_id = ? AND parent_id IS NOT NULL"))).toEqual([]);
++    expect(manualGuardViolations(inLib("UPDATE features SET parent_id = NULL WHERE product_id = ? AND source = 'manual'"))).toEqual([]);
++    // 重置夹带其他字段就不是纯重置：仍要 source 守卫
++    expect(manualGuardViolations(inLib("UPDATE features SET parent_id = NULL, active = 0 WHERE product_id = ?"))).toMatchObject([{ rule: "manualGuard" }]);
++    // 给行指派父级（写值而不是清 NULL）不是重置：仍要 source 守卫
++    expect(manualGuardViolations(inLib("UPDATE features SET parent_id = ? WHERE id = ?"))).toMatchObject([{ rule: "manualGuard" }]);
++  });
++
+   it("accepts guarded writes, plain inserts and the human editor", () => {
+     expect(manualGuardViolations([
+       ...inLib("UPDATE features SET parent_id = ? WHERE id = ? AND active = 1 AND source = 'generated'"),

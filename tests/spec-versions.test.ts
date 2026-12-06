@@ -489,7 +489,7 @@ describe("BM-11 功能级变体折叠 (foldVariantFeatures)", () => {
     expect(features.some((feature) => feature.name === "Authentication flow")).toBe(false);
   });
 
-  it("does not fold manual features or tombstoned keys (AGENTS.md 红线)", () => {
+  it("does not fold manual features or tombstoned keys (repo convention: manual rows are never overwritten)", () => {
     const manualPrevious = { ...previous, source: "manual" as const };
     const { features, folds } = foldVariantFeatures([manualPrevious], [variant], emptyTombstones);
     expect(folds).toEqual([]);

@@ -1,0 +1,26 @@
+{
+  "2de7na5r": {
+    "quality": 9,
+    "reason": "实现最完整：清空放在 upsertGeneratedSpec 开头、下线判定之前（diff 里注释明确说明防旧父级借「仍有活跃子级」守卫残留一轮），声明集显式跳过 manual 行并有专门测试防止 manual 行 round-trip 的 parentKey 被当成声明回写；tests 的 featureTable 是有状态替身，逐条行为级验证清旧父级、两级、成环、自挂、manual 清理与『 domain 』归一化。扣分：清空 SQL 不带 source 守卫，注释声称是 manualGuard『显式例外』却未同步修改 scripts/repo-conventions.ts（其他包要么枚举 source 要么给守卫开例外），按仓库自身约定检查有过不了的风险；round-trip 测试末尾对 Domain.active 的断言与用例主题关系不大。"
+  },
+  "6ni6e5e5": {
+    "quality": 8,
+    "reason": "逻辑正确：childKeys/parentKeys 双集合让成环、自挂、父级非顶级、已有子级当子级全部拒落，六条测试覆盖任务每一点，清空/重挂 SQL 都显式枚举 source，不触碰 manualGuard。扣分：清空语句位于下线判定之后（旧 child 链接会先把本轮缺席的父级经保留守卫多保活一轮，未讨论）；测试只记录调用不断言行状态，『clears stale parent ids』没有播种任何旧 parent_id 数据、仅断言 SQL 被发出；manual 行的 parentKey 未从声明集排除且重挂语句允许 source='manual' 回写，round-trip 场景未测。"
+  },
+  "jfwpxlk5": {
+    "quality": 8,
+    "reason": "测试是六个包里最强的：workbench 内存表真实执行清空/下线/重挂语句，两轮合并用例直接验证上一轮父级被清掉（任务第 1 点的原始现场），并断言两级与无环不变量，manual 行在本轮结果内/外两种清法都覆盖。扣分：两级校验用 withParent/withChildren 按声明顺序落库，A↔B 成环时会按顺序落一边（测试『persists at most one direction』还把该行为固化为预期），与任务『成环的声明一律不落库』直接相悖；重挂 UPDATE 允许 source='manual' 回写；清空同样在下线判定之后，缺席父级会多保活一轮。"
+  },
+  "scr8up56": {
+    "quality": 8,
+    "reason": "把分组提取成 applyFeatureGrouping、注释写明全部拒落规则；集合式校验下成环/自挂/越级一律不落库，符合任务字面；测试覆盖清空先于重挂的顺序、清空在零声明时也执行、以及混合合法/非法声明互不影响。扣分：测试全部是调用记录式（stub 只回 insertId），没有任何播种旧 parent_id 的状态断言或跨轮用例，『clears stale parent ids』实际上只验证了清空语句被发出；manual 声明未过滤且重挂语句允许 source='manual' 回写；清空在下线判定之后带来的缺席父级残留未讨论。"
+  },
+  "vgiugi3l": {
+    "quality": 9,
+    "reason": "四条要求全部严格满足（成环整环拒落、拒绝明细逐条记日志），配套最完整：给 manualGuard 加了窄例外（仅 SET parent_id = NULL 算层级重置）并配契约测试（夹带其他字段、SET parent_id = ? 仍算违规），清空在下线判定之后、重挂之前有顺序不变量测试，还有 saveResult 级『分组声明非法也 commit、不 rollback』的集成测试。扣分：声明图未排除 manual 行，round-trip 的旧 parentKey 会进 keysDeclaredAsChild/childCountByParentKey，可能拒掉合法的 generated 分组（写侧有 source='generated' 守卫兜底）但该场景未测；核心用例仍是调用记录式，缺少跨轮状态级验证。"
+  },
+  "z3eljnq2": {
+    "quality": 9,
+    "reason": "实现最简洁：仅加一个 declaredParentKeys 集合检查就完整覆盖父级必须顶级、已有子级不能当子级、任意长度成环与自挂（顺序无关，且保留最多合法分组——Root/Mid/Leaf 用例中 Leaf→Mid 仍落库、Mid 保持顶级），manual 行只清不派（重挂带 source='generated' 守卫）并同步实现 manualGuard 纯重置例外+契约测试，另测了 key 归一化与缺席父级不影响其他合法声明的复合场景。扣分：测试为调用记录式、未播种真实旧数据；manual 行 round-trip 的 parentKey 仍会进 declaredParentKeys 拒掉其父级的合法挂接，未测；resolved 计数把被 source 守卫 no-op 掉的 manual 写入也算成功，告警口径略失真。"
+  }
+}

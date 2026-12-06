@@ -1,0 +1,5 @@
+ lib/analysis.ts                    | 70 ++++++++++++++++++++++++------
+ scripts/repo-conventions.ts        |  9 +++-
+ tests/analysis-persistence.test.ts | 87 +++++++++++++++++++++++++++++++++++++-
+ tests/repo-conventions.test.ts     |  6 +++
+ 4 files changed, 155 insertions(+), 17 deletions(-)

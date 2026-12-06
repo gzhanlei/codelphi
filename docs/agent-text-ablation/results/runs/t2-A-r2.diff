@@ -1,0 +1,242 @@
+diff --git a/app/globals.css b/app/globals.css
+index da840ef..d7c51de 100644
+--- a/app/globals.css
++++ b/app/globals.css
+@@ -212,9 +212,6 @@ p { line-height: 1.7; }
+ .auth-alt-links { color: var(--muted); }
+ .auth-alt-links a { color: var(--green); }
+ .auth-secondary-options { line-height: 1.7; }
+-.auth-secondary-link { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
+-.auth-data-notice { line-height: 1.7; }
+-.auth-data-notice a { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
+ .auth-ghost-button { background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; font-size: 12px; padding: 0; text-align: left; }
+ .auth-ghost-button:hover { color: var(--green); }
+ .integration-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 25px; margin-bottom: 20px; }.integration-card-heading { display: flex; align-items: center; gap: 15px; margin-bottom: 22px; }.integration-card h2 { margin: 0 0 6px; font-size: 19px; }.integration-card p { margin: 0; color: var(--muted); font-size: 13px; }.integration-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 10px; background: var(--green-light); color: var(--green); font-size: 25px; }.integration-empty { display: flex; align-items: center; justify-content: space-between; gap: 20px; border-top: 1px solid var(--line); padding-top: 20px; }.integration-summary { display: flex; align-items: center; gap: 18px; border-top: 1px solid var(--line); padding-top: 18px; }.integration-summary .secondary-button { margin-left: auto; }.integration-message { border-radius: 8px; padding: 12px 15px; margin-bottom: 18px; font-size: 13px; }.integration-message.error { color: #9b4237; background: #fff0ed; }.integration-message.success { color: var(--green); background: var(--green-light); }.connection-list { margin-top: 20px; border-top: 1px solid var(--line); }.connection-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 16px; padding: 16px 0; border-bottom: 1px solid #edf1ee; }.connection-row:last-child { border: 0; }.connection-row strong { display: block; margin-bottom: 5px; }.connection-row div > span { color: var(--muted); font-size: 12px; }.connection-status { display: inline-block; border-radius: 4px; padding: 4px 8px; font-size: 12px; white-space: nowrap; }.connection-status.active { color: var(--green); background: var(--green-light); }.connection-status.disconnected { color: var(--muted); background: #edf0ee; }.connection-actions { display: flex; align-items: center; gap: 5px; }.danger-link { color: #a0443d; }.fallback-card { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+@@ -285,10 +282,7 @@ p { line-height: 1.7; }
+ .demo-entry { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line); }.demo-entry strong { font-size: 13px; }.demo-entry p { margin: 6px 0 12px; color: var(--muted); font-size: 12px; }
+ .auth-demo-link { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--green); font-size: 12px; }
+ .auth-demo-link:hover { border-color: var(--green); background: var(--green-light); }
+-.demo-export-details { margin-top: 12px; color: var(--muted); font-size: 12px; }
+-.demo-export-details summary { cursor: pointer; }
+-.demo-entry-exports { margin: 10px 0 0; padding: 0 0 0 16px; display: grid; gap: 5px; }
+-.demo-entry-exports a { color: var(--green); font-size: 12px; }
++.demo-entry-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+ .folded-changes { border-top: 1px dashed var(--line); }.folded-changes > summary span:first-child { color: var(--muted); }.folded-changes .change-item { background: #fafbf9; }
+ .overview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+ .overview-panel { min-width: 0; padding: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }.overview-panel > p { margin: 0 0 18px; color: var(--muted); font-size: 13px; }
+diff --git a/app/login/page.tsx b/app/login/page.tsx
+index 72463b2..22411f0 100644
+--- a/app/login/page.tsx
++++ b/app/login/page.tsx
+@@ -10,31 +10,13 @@ import { LanguageSwitcher } from "@/components/language-switcher";
+ import { resolveUiLocale } from "@/lib/ui-locale-server";
+ import { AUTH_FORM, LOGIN } from "@/lib/ui-strings/dashboard";
+ 
+-/** 公开演示的五个匿名导出入口，与产品页的导出能力一一对应。 */
+-function DemoExports({ slug, locale }: { slug: string; locale: "zh-CN" | "en" }) {
+-  const exports: Array<[string, string, boolean]> = [
+-    [pick(locale, LOGIN.demoExports.specJson), `/api/products/${slug}/spec.json`, true],
+-    [pick(locale, LOGIN.demoExports.gherkin), `/api/products/${slug}/export/tests?format=gherkin`, false],
+-    [pick(locale, LOGIN.demoExports.markdown), `/api/products/${slug}/export/tests?format=markdown`, false],
+-    [pick(locale, LOGIN.demoExports.changeIndex), `/api/products/${slug}/progress-summary?days=30`, false],
+-    [pick(locale, LOGIN.demoExports.explainer), `/api/products/${slug}/explainer`, true],
+-  ];
+-  return (
+-    <ul className="demo-entry-exports">
+-      {exports.map(([label, href, opensInTab]) => (
+-        <li key={href}><a href={href} {...(opensInTab ? { target: "_blank", rel: "noreferrer" } : {})}>{label} {opensInTab ? "↗" : "↓"}</a></li>
+-      ))}
+-    </ul>
+-  );
+-}
+-
+ export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; next?: string }> }) {
+   const { error, next } = await searchParams;
+   const destination = safeNextPath(next);
+   if (await getSessionUser()) redirect(destination);
+   const registerHref = destination === "/" ? "/register" : `/register?next=${encodeURIComponent(destination)}`;
+-  const oauthHref = destination === "/" ? "/auth/login" : `/auth/login?next=${encodeURIComponent(destination)}`;
+-  const demo = (await loadPublicDemoProducts())[0] ?? null;
++  // 公开演示入口：数据库标记的全部 demo 产品（最旧在前），env 白名单兜底；为空则整个区块不渲染。
++  const demos = await loadPublicDemoProducts();
+   const locale = await resolveUiLocale();
+   const [headlineLine1, headlineLine2] = pick(locale, LOGIN.headline).split("\n");
+   return (
+@@ -53,24 +35,23 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
+           <LanguageSwitcher locale={locale} />
+         </div>
+         <div className="login-card">
+-          <span className="eyebrow">{pick(locale, LOGIN.panelEyebrow)}</span>
+           <h2>{pick(locale, LOGIN.welcome)}</h2>
+-          <p>{pick(locale, LOGIN.chandlerIntro)}</p>
+           <LoginError error={error} />
+           {/* 自建登录表单（Chandler 密码通道）；?next= 经 safeNextPath 校验后透传给成功跳转 */}
+           <LoginForm locale={locale} next={destination} />
+           <small className="auth-alt-links">{pick(locale, AUTH_FORM.needAccount)} <Link href={registerHref}>{pick(locale, AUTH_FORM.goRegister)}</Link></small>
+-          <small className="auth-secondary-options"><Link className="auth-secondary-link" href={oauthHref}>{pick(locale, LOGIN.chandlerButton)}</Link> · {pick(locale, LOGIN.allChandlerUsers)}</small>
+-          <small className="auth-data-notice"><Link href="/data-notice">{pick(locale, { "zh-CN": "数据说明", en: "Data notice" })}</Link>{pick(locale, { "zh-CN": "：源码仅发送给部署配置的 AI 网关及其上游，不用于模型训练。", en: ": source code is sent only to the configured AI gateway and its upstream; it is not used for model training." })}</small>
+-          {demo ? (
++          <small className="auth-secondary-options">{pick(locale, LOGIN.allChandlerUsers)}</small>
++          {demos.length > 0 ? (
+             <div className="demo-entry auth-secondary">
+               <strong>{pick(locale, LOGIN.demoEntryTitle)}</strong>
+-              <p>{demo.name}{pick(locale, LOGIN.demoEntryBody)}</p>
+-              <Link className="auth-demo-link" href={demo.organizationSlug ? `/products/${demo.organizationSlug}/${demo.slug}` : `/products/${demo.slug}`}>{pick(locale, LOGIN.demoEnter)}</Link>
+-              <details className="demo-export-details">
+-                <summary>{pick(locale, LOGIN.demoExportsTitle)}</summary>
+-                <DemoExports slug={demo.slug} locale={locale} />
+-              </details>
++              <p>{pick(locale, LOGIN.demoEntryBody)}</p>
++              <ul className="demo-entry-list">
++                {demos.map((demo) => (
++                  <li key={demo.organizationSlug ? `${demo.organizationSlug}/${demo.slug}` : demo.slug}>
++                    <Link className="auth-demo-link" href={demo.organizationSlug ? `/products/${demo.organizationSlug}/${demo.slug}` : `/products/${demo.slug}`}>{demo.name}</Link>
++                  </li>
++                ))}
++              </ul>
+             </div>
+           ) : null}
+         </div>
+diff --git a/lib/ui-strings/dashboard.ts b/lib/ui-strings/dashboard.ts
+index 13106fd..eec624a 100644
+--- a/lib/ui-strings/dashboard.ts
++++ b/lib/ui-strings/dashboard.ts
+@@ -12,26 +12,13 @@ export const LOGIN = {
+     "zh-CN": "把 GitHub 代码变更翻译成人人看得懂的行为变化与回归范围：每条结论附代码证据，采纳前经人工核实。",
+     en: "Translate GitHub code changes into behavior changes and regression scopes everyone can read: every claim carries code evidence and is signed off by human review.",
+   },
+-  panelEyebrow: { "zh-CN": "工作区登录", en: "Workspace sign-in" },
+   welcome: { "zh-CN": "欢迎回来", en: "Welcome back" },
+-  chandlerIntro: { "zh-CN": "使用 Chandler 统一账号继续；账号与密码由 Chandler 统一身份服务保管。", en: "Continue with your Chandler account; credentials stay in the Chandler identity service." },
+-  chandlerButton: { "zh-CN": "使用 Chandler 登录", en: "Sign in with Chandler" },
+   allChandlerUsers: { "zh-CN": "所有 Chandler 用户均可登录，自动创建个人工作区", en: "Any Chandler user can sign in; a personal workspace is created automatically" },
+-  dataNoticeLine: {
+-    "zh-CN": "数据说明：源码仅发送给部署配置的 AI 网关及其上游，不用于模型训练。",
+-    en: "Data notice: source code is sent only to the configured AI gateway and its upstream; it is not used for model training.",
+-  },
+   demoEntryTitle: { "zh-CN": "不想登录？先看公开演示", en: "Not ready to sign in? Try the public demo" },
+-  demoEntryBody: { "zh-CN": " 的规格清单、回归用例与 30 天变更索引全部匿名只读开放。", en: "'s spec list, regression cases and 30-day change index are all open anonymously in read-only mode." },
+-  demoEnter: { "zh-CN": "进入在线演示 →", en: "Open the live demo →" },
+-  demoExportsTitle: { "zh-CN": "高级演示导出", en: "Advanced demo exports" },
+-  demoExports: {
+-    specJson: { "zh-CN": "规格清单（spec.json）", en: "Spec list (spec.json)" },
+-    gherkin: { "zh-CN": "Gherkin 回归用例", en: "Gherkin regression cases" },
+-    markdown: { "zh-CN": "Markdown 规格书", en: "Markdown spec document" },
+-    changeIndex: { "zh-CN": "30 天变更索引", en: "30-day change index" },
+-    explainer: { "zh-CN": "Explainer 一页说明", en: "One-page explainer" },
+-  } satisfies Record<string, LocaleEntry>,
++  demoEntryBody: {
++    "zh-CN": "以下产品的规格清单、回归用例与 30 天变更索引全部匿名只读开放。",
++    en: "Spec lists, regression cases and 30-day change indexes of the products below are open anonymously in read-only mode.",
++  },
+ } satisfies Record<string, LocaleEntry | Record<string, LocaleEntry>>;
+ 
+ // ── 自建注册/登录表单（Chandler 密码认证通道） ──
+diff --git a/tests/auth-pages.test.ts b/tests/auth-pages.test.ts
+index 832083a..a4de943 100644
+--- a/tests/auth-pages.test.ts
++++ b/tests/auth-pages.test.ts
+@@ -18,7 +18,7 @@ describe("自建登录页（Chandler 密码通道表单）", () => {
+     loadPublicDemoProducts.mockResolvedValue([]);
+   });
+ 
+-  it("渲染账号/密码表单、注册入口与 Chandler 授权页回退入口", async () => {
++  it("渲染账号/密码表单与注册入口，保留 Chandler 用户说明", async () => {
+     const LoginPage = (await import("../app/login/page")).default;
+     const html = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({}) }));
+     expect(html).toContain("auth-form");
+@@ -26,49 +26,67 @@ describe("自建登录页（Chandler 密码通道表单）", () => {
+     expect(html).toContain("密码");
+     expect(html).toContain("登录");
+     expect(html).toContain('href="/register"');
+-    expect(html).toContain('href="/auth/login"');
+-    expect(html).toContain("使用 Chandler 登录");
++    expect(html).toContain("所有 Chandler 用户均可登录，自动创建个人工作区");
+   });
+ 
+-  it("登录表单与公开演示入口可同屏渲染", async () => {
+-    loadPublicDemoProducts.mockResolvedValue([{ slug: "codelphi", name: "CoDelphi", organizationSlug: "" }]);
++  it("精简后的登录页不再渲染眉题、Chandler 介绍句、数据说明行与授权页回退链接", async () => {
++    const LoginPage = (await import("../app/login/page")).default;
++    const html = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({}) }));
++    expect(html).not.toContain("工作区登录");
++    expect(html).not.toContain("使用 Chandler 统一账号继续");
++    expect(html).not.toContain("数据说明");
++    expect(html).not.toContain("使用 Chandler 登录");
++    expect(html).not.toContain('href="/auth/login"');
++  });
++
++  it("登录表单与公开演示入口可同屏渲染，列出全部 demo 产品", async () => {
++    loadPublicDemoProducts.mockResolvedValue([
++      { slug: "codelphi", name: "CoDelphi", organizationSlug: "acme" },
++      { slug: "demo-two", name: "Demo Two", organizationSlug: "" },
++    ]);
+     const LoginPage = (await import("../app/login/page")).default;
+     const html = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({}) }));
+     expect(html).toContain("auth-form");
+     expect(html).toContain("不想登录？先看公开演示");
+-    expect(html).toContain('href="/products/codelphi"');
+-    expect(html).toContain("/api/products/codelphi/spec.json");
+-    expect(html).toContain("/api/products/codelphi/export/tests?format=gherkin");
+-    expect(html).toContain("/api/products/codelphi/export/tests?format=markdown");
+-    expect(html).toContain("/api/products/codelphi/progress-summary?days=30");
+-    expect(html).toContain("/api/products/codelphi/explainer");
+-    expect(html).toContain('class="demo-export-details"');
+-    expect(html).toContain("高级演示导出");
+-    expect(html).not.toContain("<details open");
++    expect(html).toContain('href="/products/acme/codelphi"');
++    expect(html).toContain('href="/products/demo-two"');
++    // 最旧的排在前面：loadPublicDemoProducts 返回顺序即渲染顺序
++    expect(html.indexOf('href="/products/acme/codelphi"')).toBeLessThan(html.indexOf('href="/products/demo-two"'));
++  });
++
++  it("公开演示入口不再渲染高级演示导出折叠区与匿名导出链接", async () => {
++    loadPublicDemoProducts.mockResolvedValue([{ slug: "codelphi", name: "CoDelphi", organizationSlug: "" }]);
++    const LoginPage = (await import("../app/login/page")).default;
++    const html = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({}) }));
++    expect(html).not.toContain("高级演示导出");
++    expect(html).not.toContain("demo-export-details");
++    expect(html).not.toContain("/api/products/codelphi/spec.json");
++    expect(html).not.toContain("/api/products/codelphi/export/tests?format=gherkin");
++    expect(html).not.toContain("/api/products/codelphi/export/tests?format=markdown");
++    expect(html).not.toContain("/api/products/codelphi/progress-summary?days=30");
++    expect(html).not.toContain("/api/products/codelphi/explainer");
+   });
+ 
+-  it("keeps password login primary, then register, with OAuth and demo actions secondary", async () => {
++  it("keeps password login primary, then register, with demo actions secondary", async () => {
+     loadPublicDemoProducts.mockResolvedValue([{ slug: "codelphi", name: "CoDelphi", organizationSlug: "" }]);
+     const LoginPage = (await import("../app/login/page")).default;
+     const html = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({}) }));
+     const formAt = html.indexOf('class="auth-form"');
+     const registerAt = html.indexOf('href="/register"');
+-    const oauthAt = html.indexOf('href="/auth/login"');
+     const demoAt = html.indexOf('class="demo-entry auth-secondary"');
+     expect(html.match(/class="login-button"/g)).toHaveLength(1);
+     expect(formAt).toBeGreaterThan(-1);
+     expect(registerAt).toBeGreaterThan(formAt);
+-    expect(oauthAt).toBeGreaterThan(registerAt);
+-    expect(demoAt).toBeGreaterThan(oauthAt);
++    expect(demoAt).toBeGreaterThan(registerAt);
+     expect(html.indexOf('class="auth-statement"')).toBeLessThan(formAt);
+   });
+ 
+-  it("未配置公开演示时省略演示入口，保留 Chandler 授权页回退", async () => {
++  it("未配置公开演示时省略整个演示区块", async () => {
+     loadPublicDemoProducts.mockResolvedValue([]);
+     const LoginPage = (await import("../app/login/page")).default;
+     const html = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({}) }));
+     expect(html).not.toContain("不想登录");
+-    expect(html).toContain("使用 Chandler 登录");
++    expect(html).not.toContain("demo-entry");
+   });
+ 
+   it("已登录用户访问登录页跳到安全 next，不安全 next 回退首页", async () => {
+@@ -84,7 +102,6 @@ describe("自建登录页（Chandler 密码通道表单）", () => {
+     const LoginPage = (await import("../app/login/page")).default;
+     const html = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({ next: invitationNext }) }));
+     expect(html).toContain(`href="/register?next=${encodeURIComponent(invitationNext)}"`);
+-    expect(html).toContain(`href="/auth/login?next=${encodeURIComponent(invitationNext)}"`);
+     const unsafe = renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve({ next: "https://evil.example/phish" }) }));
+     expect(unsafe).toContain('href="/register"');
+     expect(unsafe).not.toContain("evil.example");

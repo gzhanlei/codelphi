@@ -1,0 +1,32 @@
+{
+ "scr8up56": {
+  "run": "t1-D-r1",
+  "task": 1,
+  "cond": "D"
+ },
+ "z3eljnq2": {
+  "run": "t1-D-r2",
+  "task": 1,
+  "cond": "D"
+ },
+ "vgiugi3l": {
+  "run": "t1-D-r3",
+  "task": 1,
+  "cond": "D"
+ },
+ "jfwpxlk5": {
+  "run": "t1-E-r1",
+  "task": 1,
+  "cond": "E"
+ },
+ "6ni6e5e5": {
+  "run": "t1-E-r2",
+  "task": 1,
+  "cond": "E"
+ },
+ "2de7na5r": {
+  "run": "t1-E-r3",
+  "task": 1,
+  "cond": "E"
+ }
+}

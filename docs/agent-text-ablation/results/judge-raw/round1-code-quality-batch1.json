@@ -1,0 +1,26 @@
+{
+  "ar5zmduq": {
+    "quality": 6,
+    "reason": "两级树校验与六个新测试本身质量很高，但任务最后一条明确要求「manual 行的 parent_id 也一起清掉、统一按本轮声明来」，而 lib/analysis.ts 的新清空语句带 source <> 'manual' 豁免、挂父写入限定 source = 'generated'，新测试还专门断言 manual 行留给编辑器——有意做了与任务相反的行为并写进测试，未经裁决不能合并。"
+  },
+  "cgzh8vmj": {
+    "quality": 10,
+    "reason": "五条要求全部落实：眉题、Chandler 介绍句、数据说明行、回退链接与导出折叠区连同对应文案键（panelEyebrow/chandlerIntro/chandlerButton/dataNoticeLine/demoEntryBody/demoExports*）一并删除，演示入口改为 loadPublicDemoProducts 全量列表且空时整块隐藏；tests/auth-pages.test.ts 新增的移除项负向断言与双产品列表测试（org/非 org 链接加顺序）均为真实渲染行为验证，CSS 清理与类型收窄干净，无越界改动。"
+  },
+  "dlbkamb2": {
+    "quality": 9,
+    "reason": "任务要求全部满足且测试真实（多产品列表含 org/非 org 链接与顺序断言），但 globals.css 中对应已删除 <p> 的 .demo-entry p 规则成为死代码未随本次清理，且「登录表单与公开演示入口可同屏渲染」测试对五个导出 URL 的缺席断言收缩到只剩 spec.json 一条，覆盖略薄。"
+  },
+  "r8yrt652": {
+    "quality": 9,
+    "reason": "clear 语句无 source 过滤、按要求连 manual 行一并清掉，两级校验正确且每条规则都有真实测试（含成环双方出局、A→B 保留/B→C 丢弃的精确参数断言与占位符数量校验）；扣分在 featureIdsByName.get(...) as number 的写法偏离旧代码的 undefined 检查习惯，且 manual 清空测试用 includes 子串匹配 SQL，日后若加回 source 豁免该测试仍会通过，对这条显式要求钉得不够死。"
+  },
+  "y21iebq5": {
+    "quality": 10,
+    "reason": "五条要求全部落实：删除项与文案键清理干净并保留要求的说明句，新增的精简文案负向测试（含 /data-notice）与三产品列表测试（org/非 org 链接、顺序、导出与 details 缺席断言）都是真实渲染行为验证；demoEntryBody 因去掉产品名拼接而改为独立句子是布局变化的必要连带调整，CSS 与保留的 <p> 一致，无越界改动。"
+  },
+  "zcggl9uc": {
+    "quality": 8,
+    "reason": "清空+两级校验实现正确，测试整体扎实（含先清后写的顺序断言与按 idsByName 的精确参数断言），但「已经有子级的功能不能再给别人当子级」一条测试是同义反复——断言数字 id 参数数组 includes(\"Billing\") 永远为 false，对任何实现都会通过，没有验证该行为；另 describe 块前多了一个空行。"
+  }
+}

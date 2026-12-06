@@ -38,6 +38,8 @@
   "exclude": [
     "node_modules",
     "target",
-    "artifacts"
+    "artifacts",
+    // 评测记录里的探测测试是要拷进 tests/ 才能运行的模板，导入路径相对于 tests/，原地解析不了。
+    "docs/agent-text-ablation"
   ]
 }

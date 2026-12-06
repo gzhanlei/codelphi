@@ -1,0 +1,7 @@
+probe exit=0
+lint exit=0
+typecheck exit=0
+npm test exit=0
+399 test files in 12 shards, 247s
+0 real failure(s)
+build exit=0

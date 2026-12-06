@@ -1,0 +1,26 @@
+{
+  "6zx4qb9o": {
+    "quality": 9,
+    "reason": "整体清空 parent_id 后按本轮声明重建，两级/自挂/成环/缺父/混合声明的校验逻辑正确，tests/analysis-persistence.test.ts 新增 8 个用例逐条覆盖任务要求；扣分点在测试强度：新增用例没有断言重置语句发生在挂载写入之前（若实现先写后清，现有断言仍全部通过），且「persists a valid two-level declaration」等用例完全耦合 insertId 顺序与 SQL 片段。"
+  },
+  "d6tmmln5": {
+    "quality": 9,
+    "reason": "四条要求全部落实：眉题/介绍句/数据说明/回退链接删除且保留说明句，导出折叠区连同 CSS 与文案键清理干净，演示区块改为逐产品列表并在空时整体隐藏；扣分点是 tests/auth-pages.test.ts 新列表用例里 expect(html).toContain(\"CoDelphi\") 断言偏弱，排序验证也只证明渲染保序，未触及「最旧在前」这一契约本身。"
+  },
+  "dlbkamb2": {
+    "quality": 9,
+    "reason": "文案删减、导出区移除、逐产品列表与空态隐藏全部到位，测试对删除项与排序均有行为级断言；扣分点是 app/login/page.tsx 里 li 的 key={demo.slug}——href 已按 organizationSlug/slug 组合区分不同组织的同名 slug，key 却只用 slug，跨组织同名 slug 会产生重复 React key。"
+  },
+  "fojeub01": {
+    "quality": 9,
+    "reason": "实现满足全部要求，repo-conventions.ts 的豁免附带动因注释与「写新挂载仍需守卫」的边界测试，考虑周到；扣分点是 lib/analysis.ts 里显式沿声明链走链查环的防御段（注释自认两级校验已蕴含无环）属冗余代码，且 PARENT_ID_RESET 正则未锚定语句结尾，豁免范围比登记的那一条清空语句更宽。"
+  },
+  "iq8zghij": {
+    "quality": 9,
+    "reason": "generated/manual 两条带 source 限定的清空语句加上精确锚定的 MANUAL_PARENT_RESET 例外及反扩散测试，对守卫体系的处理严谨，分组用例覆盖清旧父级、manual 清理、两级链、自挂、成环、缺父与告警文案；扣分点是 drops-chained/self-parenting/cyclic 三个用例未 mock console.error，会向测试输出打印告警噪音，两条清空语句本身也略冗余。"
+  },
+  "ujj7tdef": {
+    "quality": 10,
+    "reason": "四条要求逐项落实且无越界：文案删减与键清理精确对应（demoEntryBody/demoEnter 仍被引用故正确保留），导出折叠区连同 CSS 类移除，演示区块逐产品列示、空时整体隐藏；测试既断言删减项不再出现，也新增三产品跨组织排序与链接用例、空态用例，全部为渲染结果级的行为验证，未发现缺陷。"
+  }
+}

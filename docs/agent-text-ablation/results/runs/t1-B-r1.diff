@@ -1,0 +1,191 @@
+diff --git a/lib/analysis.ts b/lib/analysis.ts
+index a46ac09..5e8182e 100644
+--- a/lib/analysis.ts
++++ b/lib/analysis.ts
+@@ -140,20 +140,38 @@ export async function upsertGeneratedSpec(connection: PoolConnection, run: RunCo
+     const featureId = await upsertFeature(connection, run, feature, identities);
+     featureIdsByName.set(specFeatureKeyOf(feature.name), featureId);
+   }
+-  // 能力域分组（parentKey = 父功能的 specFeatureKey）：全部行 upsert 完成后按名字解析父 id，
+-  // 把层级写回工作表（业务域卡、spec 树与地图的层级展示都消费 features.parent_id）。
+-  const parentWanted = features.filter((feature) => feature.parentKey);
+-  if (parentWanted.length > 0) {
+-    let resolved = 0;
+-    for (const feature of parentWanted) {
+-      const parentId = featureIdsByName.get(specFeatureKeyOf(feature.parentKey!));
+-      const ownId = featureIdsByName.get(specFeatureKeyOf(feature.name));
+-      if (parentId === undefined || ownId === undefined || parentId === ownId) continue;
++  // 能力域分组（parentKey = 父功能的 specFeatureKey）：每轮合并以本轮声明为准——先清掉
++  // 全部旧父级（含 manual 行，统一按本轮声明来），再落库本轮合法声明。上一轮挂的父级
++  // 本轮不在结果里、或本轮未声明父级时，旧 parent_id 一律不保留。
++  await connection.execute("UPDATE features SET parent_id = NULL WHERE product_id = ? AND parent_id IS NOT NULL", [run.productId]);
++  // 规格树只支持两级，非法声明不落库（该功能保持未分组），不让整次分析失败：
++  // - 父级必须在本轮结果里且本身是顶级（本轮未声明父级）；
++  // - 本轮已被声明为父级的功能不能再给别人当子级（挡住「已有子级再当子级」与一切成环：
++  //   A→B→…→A 中每个节点既是父级又是子级，两条规则必命中其一）；
++  // - 挂到自己下面的声明（父 id = 自身 id）不落库。
++  const declarations = features.filter((feature) => feature.parentKey);
++  if (declarations.length > 0) {
++    const parentsDeclared = new Set(declarations.map((feature) => specFeatureKeyOf(feature.parentKey!)));
++    const childrenDeclared = new Set(declarations.map((feature) => specFeatureKeyOf(feature.name)));
++    const rejected: string[] = [];
++    for (const feature of declarations) {
++      const childKey = specFeatureKeyOf(feature.name);
++      const parentKey = specFeatureKeyOf(feature.parentKey!);
++      const ownId = featureIdsByName.get(childKey);
++      const parentId = featureIdsByName.get(parentKey);
++      const valid = ownId !== undefined
++        && parentId !== undefined
++        && parentId !== ownId
++        && !parentsDeclared.has(childKey)
++        && !childrenDeclared.has(parentKey);
++      if (!valid) {
++        rejected.push(`${feature.name}→${feature.parentKey}`);
++        continue;
++      }
+       await connection.execute("UPDATE features SET parent_id = ? WHERE id = ? AND active = 1", [parentId, ownId]);
+-      resolved += 1;
+     }
+-    if (resolved !== parentWanted.length) {
+-      console.error(`[analysis] parent 分组解析不完整：${resolved}/${parentWanted.length}（缺失引用按未分组保留）`);
++    if (rejected.length > 0) {
++      console.error(`[analysis] parent 分组声明非法，按未分组落库（${rejected.length}/${declarations.length}）：${rejected.join("、")}`);
+     }
+   }
+ }
+diff --git a/tests/analysis-persistence.test.ts b/tests/analysis-persistence.test.ts
+index 83bc8bd..90c2a9c 100644
+--- a/tests/analysis-persistence.test.ts
++++ b/tests/analysis-persistence.test.ts
+@@ -202,8 +202,10 @@ describe("analysis persistence guards", () => {
+     await upsertGeneratedSpec(connection, run, []);
+     expect(connection.execute).toHaveBeenCalledWith(expect.stringContaining("LEFT JOIN features child ON child.parent_id = f.id AND child.active = 1"), [4]);
+     expect(connection.execute).toHaveBeenCalledWith(expect.stringContaining("AND child.id IS NULL"), [4]);
+-    // 空合并列表(极端情形)下没有任何重新激活 upsert:工作台全下线是诚实状态
+-    expect(connection.execute).toHaveBeenCalledTimes(2);
++    // 空合并列表(极端情形)下没有任何重新激活 upsert:工作台全下线是诚实状态;
++    // 第三次调用是每轮必发的 parent_id 清空(本轮无声明,旧父级一律不保留)
++    expect(connection.execute).toHaveBeenCalledTimes(3);
++    expect(connection.execute).toHaveBeenCalledWith("UPDATE features SET parent_id = NULL WHERE product_id = ? AND parent_id IS NOT NULL", [4]);
+   });
+ 
+   it("reactivates carried features passed in the merged spec, not just AI output", async () => {
+@@ -220,6 +222,118 @@ describe("analysis persistence guards", () => {
+   });
+ });
+ 
++describe("upsertGeneratedSpec 能力域分组（parent_id 合并落库）", () => {
++  /** 记录调用的替身连接：features 按名字分配稳定 insertId，便于核对 parent_id 指向。 */
++  function groupingConnection() {
++    let nextId = 100;
++    const idsByName = new Map<string, number>();
++    const execute = vi.fn(async (sql: string, parameters: unknown[] = []) => {
++      if (sql.includes("INSERT INTO features")) {
++        const name = String(parameters[1]);
++        if (!idsByName.has(name)) idsByName.set(name, nextId++);
++        return [{ insertId: idsByName.get(name) }];
++      }
++      return [{}];
++    });
++    return { connection: { execute } as unknown as PoolConnection, execute, idsByName };
++  }
++  const parentSets = (execute: ReturnType<typeof vi.fn>) =>
++    execute.mock.calls.filter(([sql]) => String(sql).startsWith("UPDATE features SET parent_id = ? WHERE id"));
++  const clearAll = "UPDATE features SET parent_id = NULL WHERE product_id = ? AND parent_id IS NOT NULL";
++
++  it("每轮以本轮声明为准：先清掉全部旧父级（含 manual 行），再落库本轮声明", async () => {
++    const { connection, execute, idsByName } = groupingConnection();
++    await upsertGeneratedSpec(connection, run, [
++      { name: "Auth", summary: "Auth", scenarios: [] },
++      { name: "Login", summary: "Login", parentKey: "Auth", scenarios: [] },
++    ]);
++
++    // 清空语句不带 source 过滤：manual 行的 parent_id 也一起清掉，统一按本轮声明来
++    expect(execute).toHaveBeenCalledWith(clearAll, [4]);
++    expect(parentSets(execute)).toEqual([["UPDATE features SET parent_id = ? WHERE id = ? AND active = 1", [idsByName.get("Auth"), idsByName.get("Login")]]]);
++    // 先清后写：清空语句必须出现在任何父级写入之前
++    const calls = execute.mock.calls.map(([sql]) => String(sql));
++    expect(calls.indexOf(clearAll)).toBeLessThan(calls.findIndex((sql) => sql.startsWith("UPDATE features SET parent_id = ? WHERE id")));
++  });
++
++  it("本轮未声明父级的 generated 功能不保留上一轮的父级", async () => {
++    const { connection, execute } = groupingConnection();
++    await upsertGeneratedSpec(connection, run, [
++      { name: "Auth", summary: "Auth", scenarios: [] },
++      { name: "Login", summary: "Login", scenarios: [] },
++    ]);
++
++    expect(execute).toHaveBeenCalledWith(clearAll, [4]);
++    expect(parentSets(execute)).toEqual([]);
++  });
++
++  it("父功能不在本轮结果里：声明不落库，子功能保持未分组且不报错", async () => {
++    const { connection, execute } = groupingConnection();
++    await expect(upsertGeneratedSpec(connection, run, [
++      { name: "Login", summary: "Login", parentKey: "Ghost", scenarios: [] },
++    ])).resolves.toBeUndefined();
++
++    expect(execute).toHaveBeenCalledWith(clearAll, [4]);
++    expect(parentSets(execute)).toEqual([]);
++  });
++
++  it("父级必须是顶级：父级本轮也声明了父级时，两级声明都不落库", async () => {
++    const { connection, execute } = groupingConnection();
++    // Auth→Billing、Login→Auth：Auth 既有子级又是子级，Login 的父级非顶级
++    await upsertGeneratedSpec(connection, run, [
++      { name: "Billing", summary: "Billing", scenarios: [] },
++      { name: "Auth", summary: "Auth", parentKey: "Billing", scenarios: [] },
++      { name: "Login", summary: "Login", parentKey: "Auth", scenarios: [] },
++    ]);
++
++    expect(parentSets(execute)).toEqual([]);
++  });
++
++  it("已经有子级的功能不能再给别人当子级", async () => {
++    const { connection, execute } = groupingConnection();
++    // Auth 被 Login 声明为父级，本轮又声明自己挂在 Billing 下 → Auth→Billing 拒落库
++    await upsertGeneratedSpec(connection, run, [
++      { name: "Billing", summary: "Billing", scenarios: [] },
++      { name: "Auth", summary: "Auth", parentKey: "Billing", scenarios: [] },
++      { name: "Login", summary: "Login", parentKey: "Auth", scenarios: [] },
++    ]);
++
++    const sets = parentSets(execute);
++    expect(sets.some(([, parameters]) => (parameters as unknown[]).includes("Billing"))).toBe(false);
++  });
++
++  it("成环的声明一律不落库", async () => {
++    const { connection, execute } = groupingConnection();
++    await upsertGeneratedSpec(connection, run, [
++      { name: "Auth", summary: "Auth", parentKey: "Billing", scenarios: [] },
++      { name: "Billing", summary: "Billing", parentKey: "Auth", scenarios: [] },
++    ]);
++
++    expect(parentSets(execute)).toEqual([]);
++  });
++
++  it("挂到自己下面的声明不落库", async () => {
++    const { connection, execute } = groupingConnection();
++    await upsertGeneratedSpec(connection, run, [
++      { name: "Auth", summary: "Auth", parentKey: "Auth", scenarios: [] },
++    ]);
++
++    expect(parentSets(execute)).toEqual([]);
++  });
++
++  it("非法声明不影响同轮其他合法声明落库", async () => {
++    const { connection, execute, idsByName } = groupingConnection();
++    await upsertGeneratedSpec(connection, run, [
++      { name: "Auth", summary: "Auth", scenarios: [] },
++      { name: "Login", summary: "Login", parentKey: "Auth", scenarios: [] },
++      { name: "Loop", summary: "Loop", parentKey: "Loop", scenarios: [] },
++    ]);
++
++    expect(parentSets(execute)).toEqual([["UPDATE features SET parent_id = ? WHERE id = ? AND active = 1", [idsByName.get("Auth"), idsByName.get("Login")]]]);
++  });
++});
++
++
+ describe("loadPreviousSpecText (P0 anchoring loader)", () => {
+   function executeWith(version: unknown[], features: unknown[], scenarios: unknown[]): Execute {
+     return vi.fn(async (sql: string) => {

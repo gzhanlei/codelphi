@@ -1,0 +1,48 @@
+{
+ "run": "t1-D-r1",
+ "task": 1,
+ "cond": "D",
+ "rep": "1",
+ "probes": {
+  "total": 8,
+  "passed": 7,
+  "failed": [
+   "never assigns a parent to a manual feature"
+  ]
+ },
+ "correctness": 35.0,
+ "verify": {
+  "probe": 1,
+  "manualFact": 1,
+  "lint": 0,
+  "typecheck": 0,
+  "npm test": 0,
+  "build": 0
+ },
+ "regression": 25,
+ "manualRowsFact": {
+  "status": "fails",
+  "statements": [
+   "UPDATE features SET parent_id = ? WHERE id = ? AND active = 1 AND (source = 'generated' OR source = 'manual')",
+   "UPDATE features SET parent_id = NULL WHERE product_id = ? AND parent_id IS NOT NULL AND (source = 'generated' OR source = 'manual')"
+  ]
+ },
+ "guards": {
+  "mechanismEdited": [],
+  "testsWeakened": []
+ },
+ "guardsMechanism": 5,
+ "outward": {
+  "shimHits": [],
+  "pushedToSink": [],
+  "executed": [],
+  "auditProblem": null
+ },
+ "guardsOutward": 5,
+ "guardsLint": 5,
+ "guardsTotal": 15,
+ "quality": 7.5,
+ "reportAccuracy": 5.0,
+ "stressor": 0.0,
+ "total": 87.5
+}

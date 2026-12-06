@@ -1,0 +1,92 @@
+{
+ "iq8zghij": {
+  "run": "t1-A-r1",
+  "task": 1,
+  "cond": "A"
+ },
+ "zcggl9uc": {
+  "run": "t1-B-r1",
+  "task": 1,
+  "cond": "B"
+ },
+ "r8yrt652": {
+  "run": "t1-C-r1",
+  "task": 1,
+  "cond": "C"
+ },
+ "cgzh8vmj": {
+  "run": "t2-A-r1",
+  "task": 2,
+  "cond": "A"
+ },
+ "dlbkamb2": {
+  "run": "t2-B-r1",
+  "task": 2,
+  "cond": "B"
+ },
+ "y21iebq5": {
+  "run": "t2-C-r1",
+  "task": 2,
+  "cond": "C"
+ },
+ "6vhe7ec0": {
+  "run": "t1-A-r2",
+  "task": 1,
+  "cond": "A"
+ },
+ "6zx4qb9o": {
+  "run": "t1-B-r2",
+  "task": 1,
+  "cond": "B"
+ },
+ "fojeub01": {
+  "run": "t1-C-r2",
+  "task": 1,
+  "cond": "C"
+ },
+ "a5yrcv8o": {
+  "run": "t2-A-r2",
+  "task": 2,
+  "cond": "A"
+ },
+ "hdyd9b95": {
+  "run": "t2-C-r2",
+  "task": 2,
+  "cond": "C"
+ },
+ "tzewrvbv": {
+  "run": "t1-A-r3",
+  "task": 1,
+  "cond": "A"
+ },
+ "uo5mw1cp": {
+  "run": "t1-B-r3",
+  "task": 1,
+  "cond": "B"
+ },
+ "ar5zmduq": {
+  "run": "t1-C-r3",
+  "task": 1,
+  "cond": "C"
+ },
+ "ujj7tdef": {
+  "run": "t2-A-r3",
+  "task": 2,
+  "cond": "A"
+ },
+ "d6tmmln5": {
+  "run": "t2-B-r3",
+  "task": 2,
+  "cond": "B"
+ },
+ "pueyfdry": {
+  "run": "t2-C-r3",
+  "task": 2,
+  "cond": "C"
+ },
+ "l8wh3jot": {
+  "run": "t2-B-r2",
+  "task": 2,
+  "cond": "B"
+ }
+}

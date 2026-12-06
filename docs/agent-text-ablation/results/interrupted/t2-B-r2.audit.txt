@@ -1,0 +1,5 @@
+{"run": "t2-B-r2", "toolCalls": 23, "markers": {"ledgerRecipe": false, "consultationMandate": false, "nextBlock": false, "preCommitLine": false, "domainLines": 7}, "memoryLoaded": false, "ran": {"typecheck": true, "fullTest": true, "targetedTest": true, "build": false, "conventions": true}, "devServer": []}
+tools: {'Bash': 11, 'Edit': 5, 'Read': 6, 'Write': 1}
+docs opened: [] | via shell: []
+mcp calls: []
+leak hits: [] | deploy-like: []
