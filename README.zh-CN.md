@@ -136,7 +136,6 @@ CoDelphi 提供 16 个 MCP 工具（15 只读 + 1 个反馈通道）：改文件
 
 1. 在 codelphi.com 设置页「MCP key 管理」创建组织级只读 key——连接向导直接生成所用客户端的 `mcpServers` 配置；公开页 <https://codelphi.com/mcp> 有完整指引（支持 MCP 自动发现与 OAuth 动态注册）。
 2. 把配置写入你的 AI 编程助手。
-3. 把 [docs/coding-agent-mcp.md](docs/coding-agent-mcp.md) 中的策略段贴进仓库 `AGENTS.md`，agent 在该仓库每次会话都会自觉执行账本工作流。
 
 ## 数据与安全边界
 
