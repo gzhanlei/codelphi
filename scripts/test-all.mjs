@@ -13,7 +13,7 @@
 // passes there it was an isolation issue, if it still fails it is a real
 // failure. Passing files inside a failed shard are trusted (JSON reporter says
 // so per file) and are not re-run.
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, basename } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,7 +29,8 @@ const files = readdirSync(join(root, "tests"), { recursive: true })
   .sort()
   .map((entry) => `tests/${entry}`);
 const shardCount = Math.max(1, Math.min(files.length, Number(process.env.TEST_SHARDS ?? 12)));
-const env = { ...process.env, TMPDIR: scratch, NO_COLOR: "1" };
+// TEST_ALL_RUNNER tells scripts/vitest-global-setup.ts that this is the sharded runner.
+const env = { ...process.env, TMPDIR: scratch, NO_COLOR: "1", TEST_ALL_RUNNER: "1" };
 
 const runId = Date.now();
 let serial = 0;
