@@ -8,6 +8,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/test-all.mjs",
+    "lint:conventions": "tsx scripts/repo-conventions.ts",
+    "check": "npm run typecheck && npm run lint:conventions && npm test && npm run build",
     "test:direct": "vitest run",
     "db:create": "tsx scripts/create-database.ts",
     "db:migrate": "tsx scripts/migrate.ts",
