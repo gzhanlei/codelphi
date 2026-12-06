@@ -10,7 +10,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-export type Rule = "databaseClient" | "schemaBoundary" | "authSurface" | "noCredentials" | "envIgnored" | "manualGuard" | "testEntry";
+export type Rule = "databaseClient" | "schemaBoundary" | "authSurface" | "noCredentials" | "envIgnored" | "manualGuard" | "testEntry" | "nextAgentRules";
 
 export interface Violation {
   rule: Rule;
@@ -444,6 +444,11 @@ export function testEntryViolations({ testScript, runner, vitestConfig }: { test
   return violations;
 }
 
+/** `next dev` 检测到 agent 时会往 AGENTS.md 写一段版本说明；根指令只留检查管不到的内容。 */
+export function nextAgentRulesViolations(nextConfig: string): Violation[] {
+  return /^\s*agentRules:\s*false\s*,?\s*$/m.test(nextConfig) ? [] : [{ rule: "nextAgentRules", file: "next.config.ts", message: "next.config.ts must keep `agentRules: false`, or `next dev` writes its own instructions into AGENTS.md" }];
+}
+
 export function run(root: string): Violation[] {
   const tracked = listTrackedFiles(root);
   const contents = (file: string) => read(root, file);
@@ -463,6 +468,7 @@ export function run(root: string): Violation[] {
     // 服务端自己会跑的代码才算自动分析；运维脚本按次决定动哪些行，由它们各自的测试守着。
     ...manualGuardViolations(sqlStrings.filter(({ file }) => file.startsWith("lib/"))),
     ...testEntryViolations({ testScript: packageJson.scripts?.test, runner: contents("scripts/test-all.mjs"), vitestConfig: contents("vitest.config.mts") }),
+    ...nextAgentRulesViolations(existsSync(join(root, "next.config.ts")) ? contents("next.config.ts") : ""),
   ];
 }
 

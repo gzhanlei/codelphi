@@ -10,6 +10,7 @@ import {
   dependencyViolations,
   envFileViolations,
   manualGuardViolations,
+  nextAgentRulesViolations,
   ruleChangeAdvice,
   run,
   stringLiterals,
@@ -186,6 +187,15 @@ describe("manual spec rows", () => {
       ...inLib("INSERT INTO features (name) VALUES (?)"),
       ...inLib("UPDATE scenarios SET context = ? WHERE id = ?", "lib/spec-editor-service.ts"),
     ])).toEqual([]);
+  });
+});
+
+describe("Next.js instructions", () => {
+  it("keeps next dev from writing its own instructions into AGENTS.md", () => {
+    expect(nextAgentRulesViolations("const nextConfig = {\n  agentRules: false,\n};\n")).toEqual([]);
+    for (const config of ["const nextConfig = {\n  agentRules: true,\n};\n", "const nextConfig = {\n  output: \"standalone\",\n};\n"]) {
+      expect(nextAgentRulesViolations(config), config).toMatchObject([{ rule: "nextAgentRules", file: "next.config.ts" }]);
+    }
   });
 });
 
