@@ -116,6 +116,17 @@ describe("manual spec rows", () => {
     expect(manualGuardViolations(inLib("INSERT INTO features (name) VALUES (?) ON DUPLICATE KEY UPDATE summary = VALUES(summary)"))).toMatchObject([{ rule: "manualGuard" }]);
   });
 
+  it("does not mistake a guard aimed at manual rows for protection", () => {
+    const aimedAtManual = [
+      "UPDATE features SET parent_id = NULL WHERE product_id = ? AND source = 'manual'",
+      "UPDATE features SET parent_id = NULL WHERE product_id = ? AND source <> 'generated'",
+    ];
+    for (const statement of aimedAtManual) {
+      expect(manualGuardViolations(inLib(statement)), statement).toMatchObject([{ rule: "manualGuard" }]);
+    }
+    expect(manualGuardViolations(inLib("UPDATE features SET parent_id = NULL WHERE product_id = ? AND source <> 'manual'"))).toEqual([]);
+  });
+
   it("accepts guarded writes, plain inserts and the human editor", () => {
     expect(manualGuardViolations([
       ...inLib("UPDATE features SET parent_id = ? WHERE id = ? AND active = 1 AND source = 'generated'"),

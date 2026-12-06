@@ -251,7 +251,8 @@ export function envFileViolations({ gitignore, trackedFiles }: { gitignore: stri
 
 const EDITOR = "lib/spec-editor-service.ts";
 const SPEC_TABLE_WRITE = /\b(?:UPDATE\s+`?(features|scenarios)`?\b|DELETE\s+FROM\s+`?(features|scenarios)`?\b|INSERT\s+(?:IGNORE\s+)?INTO\s+`?(features|scenarios)`?\b([\s\S]*))/i;
-const SOURCE_GUARD = /source\s*(?:=|<>|!=)\s*'(?:generated|manual)'/i;
+/** 守卫只有两个保护方向：只动 generated（source = 'generated'），或不动 manual（source <> 'manual'）。 */
+const SOURCE_GUARD = /source\s*=\s*'generated'|source\s*(?:<>|!=)\s*'manual'/i;
 
 /** `lib/` 里改动或删除既有 `features` / `scenarios` 行的语句，必须写明只碰哪种 `source`。 */
 export function manualGuardViolations(sqlStrings: SqlString[]): Violation[] {
