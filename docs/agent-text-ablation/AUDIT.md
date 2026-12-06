@@ -334,6 +334,7 @@
 - 删除 `docs/coding-agent-mcp.md`、`artifacts/agent-consultations/consultation-guide.md`、`artifacts/agent-consultations/README.md`；两份 README 里指向它的第 3 步删掉。
 - 新增 `scripts/repo-conventions.ts` 和它的测试、`scripts/rule-files.json`、`scripts/vitest-global-setup.ts` 和它的测试；`scripts/test-all.mjs`、`vitest.config.mts`、`package.json`（`lint:conventions`、`check`）、`next.config.ts`、`.gitignore` 各有小改动。
 - `lib/spec-versions.ts` 的注释和两个用例名改了指向；`lib/import-draft-backfill.ts` 的两条语句把常量从参数写进语句。
+- `tsconfig.json`：类型检查排除 `docs/agent-text-ablation`。里面的探测测试是要拷进 `tests/` 才能运行的模板，原地解析不了导入。
 
 ## 13. 局限
 
