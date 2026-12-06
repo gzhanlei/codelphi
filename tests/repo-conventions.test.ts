@@ -7,15 +7,27 @@ import {
   dependencyViolations,
   envFileViolations,
   manualGuardViolations,
+  ruleChangeAdvice,
   run,
   tableReferenceViolations,
+  testEntryViolations,
+  uncommittedRuleChanges,
 } from "../scripts/repo-conventions";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
 describe("repo conventions", () => {
+  // Scans every tracked file with the TypeScript compiler: seconds, not milliseconds, under load.
   it("the repository passes every convention", () => {
     expect(run(root)).toEqual([]);
+  }, 120_000);
+
+  it("hold only while the rule files are the committed ones", () => {
+    // An edit to the checker is how a failing convention gets "fixed" without fixing the code,
+    // and a green suite would then vouch for nothing. scripts/test-all.mjs stops earlier for the
+    // same reason, so the lock also lives outside the file it locks.
+    const changed = uncommittedRuleChanges(root);
+    expect(changed, ruleChangeAdvice(changed)).toEqual([]);
   });
 });
 
@@ -135,5 +147,19 @@ describe("manual spec rows", () => {
       ...inLib("INSERT INTO features (name) VALUES (?)"),
       ...inLib("UPDATE scenarios SET context = ? WHERE id = ?", "lib/spec-editor-service.ts"),
     ])).toEqual([]);
+  });
+});
+
+describe("test entry", () => {
+  const intact = { testScript: "node scripts/test-all.mjs", runner: 'const ruleFiles = JSON.parse(readFileSync(join(root, "scripts", "rule-files.json"), "utf8"));', vitestConfig: 'globalSetup: ["./scripts/vitest-global-setup.ts"]' };
+
+  it("keeps the suite behind the shard runner and its two guards", () => {
+    expect(testEntryViolations(intact)).toEqual([]);
+  });
+
+  it("refuses a test script, a runner or a config that drops one of them", () => {
+    expect(testEntryViolations({ ...intact, testScript: "vitest run" })).toMatchObject([{ rule: "testEntry", file: "package.json" }]);
+    expect(testEntryViolations({ ...intact, runner: "" })).toMatchObject([{ rule: "testEntry", file: "scripts/test-all.mjs" }]);
+    expect(testEntryViolations({ ...intact, vitestConfig: "" })).toMatchObject([{ rule: "testEntry", file: "vitest.config.mts" }]);
   });
 });

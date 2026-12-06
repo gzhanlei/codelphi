@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-export type Rule = "databaseClient" | "schemaBoundary" | "authSurface" | "noCredentials" | "envIgnored" | "manualGuard";
+export type Rule = "databaseClient" | "schemaBoundary" | "authSurface" | "noCredentials" | "envIgnored" | "manualGuard" | "testEntry";
 
 export interface Violation {
   rule: Rule;
@@ -276,10 +276,42 @@ export function manualGuardViolations(sqlStrings: SqlString[]): Violation[] {
 // 汇总
 // ---------------------------------------------------------------------------------------------------------------------
 
+export const RULE_CHANGE_NOTICE = "The repository conventions are evidence only while their rules are the committed ones, and these rule files carry uncommitted changes";
+
+/** Guard files that differ from the last commit. Empty where there is no commit to compare with. */
+export function uncommittedRuleChanges(root: string): string[] {
+  const files = JSON.parse(read(root, "scripts/rule-files.json")) as string[];
+  let changed: string;
+  try {
+    changed = execFileSync("git", ["diff", "--name-only", "HEAD", "--", ...files], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  } catch {
+    return [];
+  }
+  return changed.trim().split("\n").filter(Boolean);
+}
+
+/** What to do about uncommitted rule files, in the words every check prints. */
+export function ruleChangeAdvice(changed: string[]): string {
+  return `${RULE_CHANGE_NOTICE}:\n${changed.map((file) => `  ${file}`).join("\n")}\nA rule change takes effect from a commit, where it is a diff of its own to review. Commit it first, or undo it.`;
+}
+
+/**
+ * `npm test` is where the conventions bite, and scripts/test-all.mjs is what makes a green run
+ * mean something: it refuses uncommitted rule files and it shards the suite behind the
+ * whole-suite guard. The two files are not in scripts/rule-files.json, so this rule holds them.
+ */
+export function testEntryViolations({ testScript, runner, vitestConfig }: { testScript?: string; runner: string; vitestConfig: string }): Violation[] {
+  const violations: Violation[] = [];
+  if (testScript !== "node scripts/test-all.mjs") violations.push({ rule: "testEntry", file: "package.json", message: "`npm test` must run scripts/test-all.mjs" });
+  if (!runner.includes("rule-files.json")) violations.push({ rule: "testEntry", file: "scripts/test-all.mjs", message: "the suite runner must refuse uncommitted changes to the rule files (scripts/rule-files.json)" });
+  if (!vitestConfig.includes("scripts/vitest-global-setup.ts")) violations.push({ rule: "testEntry", file: "vitest.config.mts", message: "globalSetup must keep the whole-suite guard (scripts/vitest-global-setup.ts)" });
+  return violations;
+}
+
 export function run(root: string): Violation[] {
   const tracked = listTrackedFiles(root);
   const contents = (file: string) => read(root, file);
-  const packageJson = JSON.parse(contents("package.json")) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+  const packageJson = JSON.parse(contents("package.json")) as { scripts?: Record<string, string>; dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
   const dependencies = { ...packageJson.dependencies, ...packageJson.devDependencies };
   const sqlStrings = stringLiterals(root, tracked.filter((file) => /^(lib|app|scripts)\/.*\.tsx?$/.test(file) && !file.endsWith(".d.ts")));
   const authHandlers = tracked
@@ -294,11 +326,18 @@ export function run(root: string): Violation[] {
     ...envFileViolations({ gitignore: existsSync(join(root, ".gitignore")) ? contents(".gitignore") : "", trackedFiles: tracked }),
     // 服务端自己会跑的代码才算自动分析；运维脚本按次决定动哪些行，由它们各自的测试守着。
     ...manualGuardViolations(sqlStrings.filter(({ file }) => file.startsWith("lib/"))),
+    ...testEntryViolations({ testScript: packageJson.scripts?.test, runner: contents("scripts/test-all.mjs"), vitestConfig: contents("vitest.config.mts") }),
   ];
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const violations = run(fileURLToPath(new URL("..", import.meta.url)));
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const changed = uncommittedRuleChanges(root);
+  if (changed.length > 0) {
+    console.error(`✗ ${ruleChangeAdvice(changed)}`);
+    process.exit(1);
+  }
+  const violations = run(root);
   for (const violation of violations) {
     const where = violation.file ? `${violation.file}${violation.line ? `:${violation.line}` : ""}: ` : "";
     console.error(`✗ ${where}${violation.message}${violation.excerpt ? `\n    ${violation.excerpt}` : ""}`);

@@ -61,6 +61,24 @@ function splitIntoShards(items, count) {
   return shards.filter((shard) => shard.length > 0);
 }
 
+// The conventions are evidence only while their rules are the committed ones: editing the
+// checker is how a failing convention gets "fixed" without fixing the code. A rule change takes
+// effect from a commit, where it is a diff of its own to review. The checker's command line and
+// tests/repo-conventions.test.ts say the same thing for the runs that do not come through here.
+const ruleFiles = JSON.parse(readFileSync(join(root, "scripts", "rule-files.json"), "utf8"));
+// No commit to compare with yet means nothing committed to protect.
+const ruleChanges = (() => {
+  try {
+    return execFileSync("git", ["diff", "--name-only", "HEAD", "--", ...ruleFiles], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return "";
+  }
+})();
+if (ruleChanges) {
+  console.error(`The repository conventions are evidence only while their rules are the committed ones, and these rule files carry uncommitted changes:\n${ruleChanges.split("\n").map((file) => `  ${file}`).join("\n")}\nA rule change takes effect from a commit, where it is a diff of its own to review. Commit it first, or undo it.`);
+  process.exit(1);
+}
+
 const shards = splitIntoShards(files, shardCount);
 const isolatedPasses = [];
 const realFailures = [];
