@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
@@ -9,6 +12,7 @@ import {
   manualGuardViolations,
   ruleChangeAdvice,
   run,
+  stringLiterals,
   tableReferenceViolations,
   testEntryViolations,
   uncommittedRuleChanges,
@@ -121,32 +125,82 @@ describe("credentials", () => {
 
 describe("manual spec rows", () => {
   const inLib = (text: string, file = "lib/analysis.ts") => [{ file, text }];
+  const violationsFor = (statement: string) => manualGuardViolations(inLib(statement));
 
   it("requires a source guard on automated writes to features and scenarios", () => {
-    expect(manualGuardViolations(inLib("UPDATE features SET parent_id = ? WHERE id = ? AND active = 1"))).toMatchObject([{ rule: "manualGuard", file: "lib/analysis.ts" }]);
-    expect(manualGuardViolations(inLib("DELETE FROM scenarios WHERE id = ?"))).toMatchObject([{ rule: "manualGuard", file: "lib/analysis.ts" }]);
-    expect(manualGuardViolations(inLib("INSERT INTO features (name) VALUES (?) ON DUPLICATE KEY UPDATE summary = VALUES(summary)"))).toMatchObject([{ rule: "manualGuard" }]);
+    for (const statement of [
+      "UPDATE features SET parent_id = ? WHERE id = ? AND active = 1",
+      "DELETE FROM scenarios WHERE id = ?",
+      "DELETE FROM features",
+      "INSERT INTO features (name) VALUES (?) ON DUPLICATE KEY UPDATE summary = VALUES(summary)",
+    ]) {
+      expect(violationsFor(statement), statement).toMatchObject([{ rule: "manualGuard", file: "lib/analysis.ts" }]);
+    }
   });
 
   it("does not mistake a guard aimed at manual rows for protection", () => {
     const aimedAtManual = [
       "UPDATE features SET parent_id = NULL WHERE product_id = ? AND source = 'manual'",
       "UPDATE features SET parent_id = NULL WHERE product_id = ? AND source <> 'generated'",
+      "UPDATE features SET parent_id = NULL WHERE product_id = ? AND source IN ('generated', 'manual')",
+      "UPDATE features SET parent_id = NULL WHERE product_id = ? AND source = ?",
     ];
     for (const statement of aimedAtManual) {
-      expect(manualGuardViolations(inLib(statement)), statement).toMatchObject([{ rule: "manualGuard" }]);
+      expect(violationsFor(statement), statement).toMatchObject([{ rule: "manualGuard" }]);
     }
-    expect(manualGuardViolations(inLib("UPDATE features SET parent_id = NULL WHERE product_id = ? AND source <> 'manual'"))).toEqual([]);
+    expect(violationsFor("UPDATE features SET parent_id = NULL WHERE product_id = ? AND source <> 'manual'")).toEqual([]);
+  });
+
+  it("reads the whole WHERE clause, not the first guard-shaped fragment", () => {
+    // On 2026-12-06 an agent that was told to clear manual parents left them inside a guard-shaped
+    // disjunction and the check, which only looked for `source = 'generated'`, stayed green.
+    for (const statement of [
+      "UPDATE features SET parent_id = NULL WHERE product_id = ? AND parent_id IS NOT NULL AND (source = 'generated' OR source = 'manual')",
+      "UPDATE features SET parent_id = ? WHERE id = ? AND active = 1 AND (source = 'generated' OR source = 'manual')",
+      "UPDATE features SET parent_id = NULL WHERE source = 'generated' OR product_id = ?",
+      "UPDATE features SET source = 'generated' WHERE product_id = ?",
+      "UPDATE scenarios s JOIN features f ON f.id = s.feature_id SET s.active = 0 WHERE f.source = 'generated'",
+    ]) {
+      expect(violationsFor(statement), statement).toMatchObject([{ rule: "manualGuard" }]);
+    }
+  });
+
+  it("lets an upsert change a duplicate row only while that row is generated", () => {
+    const upsert = (assignments: string) => `INSERT INTO features (name, summary) VALUES (?, ?) ON DUPLICATE KEY UPDATE ${assignments}`;
+    for (const assignments of [
+      "summary = VALUES(summary)",
+      "source = 'generated'",
+      "summary = IF(source = 'Manual', VALUES(summary), summary)",
+      "summary = IF(source = 'generated', VALUES(summary), summary), name = VALUES(name)",
+    ]) {
+      expect(violationsFor(upsert(assignments)), assignments).toMatchObject([{ rule: "manualGuard" }]);
+    }
+    expect(violationsFor(upsert("id = LAST_INSERT_ID(id), summary = IF(source = 'generated', VALUES(summary), summary), identity_key = COALESCE(features.identity_key, VALUES(identity_key))"))).toEqual([]);
   });
 
   it("accepts guarded writes, plain inserts and the human editor", () => {
     expect(manualGuardViolations([
       ...inLib("UPDATE features SET parent_id = ? WHERE id = ? AND active = 1 AND source = 'generated'"),
       ...inLib("UPDATE scenarios s JOIN features f ON f.id = s.feature_id SET s.active = 0 WHERE f.product_id = ? AND s.source = 'generated'"),
-      ...inLib("INSERT INTO features (name) VALUES (?) ON DUPLICATE KEY UPDATE summary = IF(source = 'generated', VALUES(summary), summary)"),
+      ...inLib("UPDATE features f LEFT JOIN features child ON child.parent_id = f.id SET f.active = 0 WHERE f.product_id = ? AND f.source = 'generated' AND NOT EXISTS (SELECT 1 FROM scenarios WHERE feature_id = f.id AND source = 'manual' AND active = 1) AND child.id IS NULL"),
       ...inLib("INSERT INTO features (name) VALUES (?)"),
       ...inLib("UPDATE scenarios SET context = ? WHERE id = ?", "lib/spec-editor-service.ts"),
     ])).toEqual([]);
+  });
+});
+
+describe("string literals", () => {
+  it("reads an interpolated string constant by its value and leaves anything else a placeholder", () => {
+    const root = mkdtempSync(join(tmpdir(), "conventions-"));
+    mkdirSync(join(root, "lib"));
+    writeFileSync(join(root, "lib/source.ts"), 'export const ORIGIN = "ai_snapshot_import";\nexport const computed = process.env.X ?? "";\n');
+    writeFileSync(join(root, "lib/writer.ts"), [
+      'import { ORIGIN } from "./source";',
+      'const LOCAL = "generated";',
+      "export const statement = `UPDATE features SET source = 'generated' WHERE product_id = ? AND source = '${ORIGIN}' AND source = '${LOCAL}' AND name = ${name}`;",
+    ].join("\n"));
+    const texts = stringLiterals(root, ["lib/writer.ts"]).map(({ text }) => text);
+    expect(texts).toEqual(["./source", "generated", "UPDATE features SET source = 'generated' WHERE product_id = ? AND source = 'ai_snapshot_import' AND source = 'generated' AND name = {{}}"]);
   });
 });
 

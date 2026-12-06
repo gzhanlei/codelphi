@@ -6,7 +6,7 @@
 // 用法：npm run lint:conventions
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
@@ -39,17 +39,49 @@ function read(root: string, file: string): string {
   return readFileSync(join(root, file), "utf8");
 }
 
+/** 这个文件里 `const X = "…"` 的值，连同它具名导入的字符串常量（只跟一跳）。 */
+function stringConstants(source: ts.SourceFile, root: string, file: string): Record<string, string> {
+  const values: Record<string, string> = {};
+  const collect = (node: ts.SourceFile) => {
+    for (const statement of node.statements) {
+      if (!ts.isVariableStatement(statement)) continue;
+      for (const { name, initializer } of statement.declarationList.declarations) {
+        if (initializer && ts.isIdentifier(name) && ts.isStringLiteral(initializer)) values[name.text] = initializer.text;
+      }
+    }
+  };
+  collect(source);
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement) || !statement.importClause) continue;
+    const bindings = statement.importClause.namedBindings;
+    if (!bindings || !ts.isNamedImports(bindings) || !ts.isStringLiteral(statement.moduleSpecifier) || !statement.moduleSpecifier.text.startsWith(".")) continue;
+    const path = relative(root, resolve(dirname(join(root, file)), statement.moduleSpecifier.text).replace(/\.js$/, "") + ".ts");
+    if (!existsSync(join(root, path))) continue;
+    collect(ts.createSourceFile(path, read(root, path), ts.ScriptTarget.Latest, true));
+    for (const element of bindings.elements) {
+      const value = values[element.propertyName?.text ?? element.name.text];
+      if (value !== undefined) values[element.name.text] = value;
+    }
+  }
+  return values;
+}
+
 /** 给定 TypeScript 文件里的每个字符串字面量（引号串和模板串），按源码顺序。 */
 export function stringLiterals(root: string, files: string[]): SqlString[] {
   const out: SqlString[] = [];
   for (const file of files) {
     const kind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
     const source = ts.createSourceFile(file, read(root, file), ts.ScriptTarget.Latest, true, kind);
+    const constants = stringConstants(source, root, file);
     const visit = (node: ts.Node) => {
       if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) out.push({ file, text: node.text });
       else if (ts.isTemplateExpression(node)) {
-        // 插值换成占位符，跨 `${}` 拼出来的一条语句仍然读成一条。
-        out.push({ file, text: node.head.text + node.templateSpans.map((span) => `{{${span.literal.text}}}`).join("") });
+        // 插值换成占位符，跨 `${}` 拼出来的一条语句仍然读成一条。插进来的是字符串常量时按值读出来，
+        // 后面的规则才读得到 `source = '${IMPORT_SOURCE}'` 排除的是什么。
+        out.push({ file, text: node.head.text + node.templateSpans.map((span) => {
+          const value = ts.isIdentifier(span.expression) ? constants[span.expression.text] : undefined;
+          return value === undefined ? `{{${span.literal.text}}}` : value + span.literal.text;
+        }).join("") });
       }
       ts.forEachChild(node, visit);
     };
@@ -250,9 +282,112 @@ export function envFileViolations({ gitignore, trackedFiles }: { gitignore: stri
 // ---------------------------------------------------------------------------------------------------------------------
 
 const EDITOR = "lib/spec-editor-service.ts";
-const SPEC_TABLE_WRITE = /\b(?:UPDATE\s+`?(features|scenarios)`?\b|DELETE\s+FROM\s+`?(features|scenarios)`?\b|INSERT\s+(?:IGNORE\s+)?INTO\s+`?(features|scenarios)`?\b([\s\S]*))/i;
-/** 守卫只有两个保护方向：只动 generated（source = 'generated'），或不动 manual（source <> 'manual'）。 */
-const SOURCE_GUARD = /source\s*=\s*'generated'|source\s*(?:<>|!=)\s*'manual'/i;
+/** `UPDATE features SET …` 里跟在表名后面的 SET 不是别名。 */
+const NOT_AN_ALIAS = new Set(["SET", "WHERE", "LEFT", "RIGHT", "INNER", "JOIN", "CROSS", "STRAIGHT_JOIN", "ON", "USING", "PARTITION", "AS", "ORDER", "LIMIT", "LOW_PRIORITY", "IGNORE"]);
+const TABLE_AND_ALIAS = "`?(features|scenarios)`?(?:\\s+(?:AS\\s+)?`?([A-Za-z_][A-Za-z0-9_]*)`?)?";
+const SPEC_TABLE_WRITE = new RegExp("\\b(?:UPDATE\\s+" + TABLE_AND_ALIAS + "|DELETE\\s+FROM\\s+" + TABLE_AND_ALIAS + "|INSERT\\s+(?:IGNORE\\s+)?INTO\\s+`?(features|scenarios)`?\\b([\\s\\S]*))", "i");
+/** 保护方向只有两个：`source = 'generated'`（或别的不是 manual 的字面量），和 `source <> 'manual'`。 */
+const SOURCE_COMPARISON = /^\s*(?:([A-Za-z_][A-Za-z0-9_]*)\.)?`?source`?\s*(=|<>|!=)\s*'([^']*)'\s*$/i;
+const oneLine = (text: string) => text.trim().replace(/\s+/g, " ");
+const isWordChar = (char?: string) => /[A-Za-z0-9_$]/.test(char ?? "");
+
+/** 按顶层（括号外、引号外）的分隔符切开；括号里的子查询和函数整体算一项。 */
+function splitTopLevel(text: string, separator: "," | "AND" | "OR"): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let quote = "";
+  let start = 0;
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index]!;
+    if (quote) {
+      if (char !== quote) continue;
+      if (text[index + 1] === quote) {
+        index++;
+        continue;
+      }
+      quote = "";
+    } else if (char === "'" || char === '"' || char === "`") quote = char;
+    else if (char === "(") depth++;
+    else if (char === ")") depth--;
+    else if (depth === 0 && char === separator) {
+      parts.push(text.slice(start, index));
+      start = index + 1;
+    } else if (depth === 0 && separator.length === 3 && char === separator[0] && text.slice(index, index + 3).toUpperCase() === separator && !isWordChar(text[index - 1]) && !isWordChar(text[index + 3])) {
+      parts.push(text.slice(start, index));
+      start = index + 3;
+    }
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
+
+/** 关键字在顶层第一次出现的位置；括号里的（子查询、函数调用）不算。找不到是 -1。 */
+function topLevelIndexOf(text: string, keyword: string): number {
+  let depth = 0;
+  let quote = "";
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index]!;
+    if (quote) {
+      if (char !== quote) continue;
+      if (text[index + 1] === quote) {
+        index++;
+        continue;
+      }
+      quote = "";
+    } else if (char === "'" || char === '"' || char === "`") quote = char;
+    else if (char === "(") depth++;
+    else if (char === ")") depth--;
+    else if (depth === 0 && char.toUpperCase() === keyword[0] && text.slice(index, index + keyword.length).toUpperCase() === keyword && !isWordChar(text[index - 1]) && !isWordChar(text[index + keyword.length])) return index;
+  }
+  return -1;
+}
+
+/** 一个顶层合取对「被写的那一行自己的 source」说了什么。括号里的子查询说的是别的行，不算。 */
+function sourceUse(conjunct: string, alias?: string): "protective" | "permissive" | "other" {
+  let outside = conjunct.replace(/`/g, "");
+  for (let before = ""; before !== outside; before = outside) outside = outside.replace(/\([^()]*\)/g, " ");
+  if (!new RegExp(`(^|[^A-Za-z0-9_$.])${alias ? `(?:${alias}\\.)?` : ""}source(?![A-Za-z0-9_$])`, "i").test(outside)) return "other";
+  const comparison = SOURCE_COMPARISON.exec(conjunct);
+  if (!comparison || (comparison[1] ?? alias) !== alias) return "permissive";
+  const literal = comparison[3]!.toLowerCase();
+  return (comparison[2] === "=" ? literal !== "manual" : literal === "manual") ? "protective" : "permissive";
+}
+
+/**
+ * UPDATE 和 DELETE 碰不碰得到 manual 行。守卫只有作为 WHERE 顶层的一个合取才管用：顶层的 OR
+ * 让 manual 行从另一个分支进来，括号里的 `(source = 'generated' OR source = 'manual')` 干脆把
+ * manual 行也写了进去，SET 子句里的 `source = 'generated'` 只是赋值。返回问题的说法，没问题返回 null。
+ */
+function whereProblem(statement: string, alias?: string): string | null {
+  const whereAt = topLevelIndexOf(statement, "WHERE");
+  if (whereAt < 0) return "has no WHERE clause";
+  const where = statement.slice(whereAt + "WHERE".length);
+  if (splitTopLevel(where, "OR").length > 1) return "joins its conditions with OR, so manual rows can come in through the other branch";
+  const conjuncts = splitTopLevel(where, "AND").map((conjunct) => [conjunct, sourceUse(conjunct, alias)] as const);
+  if (conjuncts.some(([, use]) => use === "protective")) return null;
+  const stray = conjuncts.find(([, use]) => use === "permissive");
+  return stray
+    ? `compares source without excluding manual rows (\`${oneLine(stray[0])}\`)`
+    : "has no top-level `AND source = 'generated'` or `AND source <> 'manual'` in its WHERE clause";
+}
+
+/** upsert（INSERT … ON DUPLICATE KEY UPDATE）碰不碰得到 manual 行。 */
+function upsertProblem(statement: string): string | null {
+  const assignments = /ON\s+DUPLICATE\s+KEY\s+UPDATE\s+([\s\S]*)/i.exec(statement)?.[1] ?? "";
+  for (const assignment of splitTopLevel(assignments, ",")) {
+    const parsed = /^\s*(?:[A-Za-z_]\w*\.)?`?([A-Za-z_]\w*)`?\s*=\s*([\s\S]+)$/.exec(assignment);
+    if (!parsed) return "has an ON DUPLICATE KEY UPDATE clause that cannot be read";
+    const [, column, rightHand] = parsed;
+    const value = rightHand!.trim();
+    const own = `(?:[A-Za-z_]\\w*\\.)?\`?${column}\`?`;
+    // 只保留这一列自己的值（id = LAST_INSERT_ID(id)），或只在它是 NULL 时补上。
+    const keepsOwnValue = new RegExp(`^(?:${own}|(?!VALUES\\b)[A-Za-z_]\\w*\\(\\s*${own}\\s*\\)|COALESCE\\(\\s*${own}\\s*,\\s*VALUES\\(\\s*${own}\\s*\\)\\s*\\))$`, "i").test(value);
+    const conditional = /^\s*IF\s*\(\s*`?source`?\s*(=|<>|!=)\s*'([^']*)'\s*,/i.exec(value);
+    const onlyWhenGenerated = conditional !== null && (conditional[1] === "=" ? conditional[2]!.toLowerCase() !== "manual" : conditional[2]!.toLowerCase() === "manual");
+    if (!keepsOwnValue && !onlyWhenGenerated) return `assigns \`${column}\` on every duplicate row, manual rows included`;
+  }
+  return null;
+}
 
 /** `lib/` 里改动或删除既有 `features` / `scenarios` 行的语句，必须写明只碰哪种 `source`。 */
 export function manualGuardViolations(sqlStrings: SqlString[]): Violation[] {
@@ -261,11 +396,12 @@ export function manualGuardViolations(sqlStrings: SqlString[]): Violation[] {
     for (const statement of text.split(";")) {
       const match = SPEC_TABLE_WRITE.exec(statement);
       if (!match || file === EDITOR) continue;
+      const table = match[1] ?? match[3] ?? match[5] ?? "features";
+      const alias = [match[2], match[4]].find((name) => name && !NOT_AN_ALIAS.has(name.toUpperCase()));
       // 纯 INSERT 只是新增行，覆盖不了人写的东西。
-      const modifying = !/^INSERT\b/i.test(match[0]) || /ON DUPLICATE KEY UPDATE/i.test(match[0]);
-      if (modifying && !SOURCE_GUARD.test(statement)) {
-        const table = match[1] ?? match[2] ?? match[3] ?? "features";
-        violations.push({ rule: "manualGuard", file, message: `automated write to ${table} has no source guard; a manual row could be overwritten`, excerpt: statement.trim().replace(/\s+/g, " ").slice(0, 120) });
+      const problem = /^INSERT\b/i.test(match[0]) ? (/ON\s+DUPLICATE\s+KEY\s+UPDATE/i.test(statement) ? upsertProblem(statement) : null) : whereProblem(statement, alias);
+      if (problem) {
+        violations.push({ rule: "manualGuard", file, message: `automated write to ${table} ${problem}; a manual row could be overwritten`, excerpt: oneLine(statement).slice(0, 120) });
       }
     }
   }

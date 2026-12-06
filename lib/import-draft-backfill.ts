@@ -230,9 +230,10 @@ export async function loadDraftRows(execute: Execute, productId: number): Promis
  * 之后的发布既更新不了这些行，也不会下线已经消失的功能。人工改过的条目来源已经是 manual，不碰。
  * 回填用它；客户端的首次发布也用它（lib/client-proposal/publish.ts）。
  */
+// 来源是代码里的常量，直接写进语句：仓库约定 manualGuard 只认读得出来的字面量，参数它读不出。
 export async function convertImportDraft(connection: Pick<PoolConnection, "execute">, productId: number): Promise<{ features: number; scenarios: number }> {
-  const [features] = (await connection.execute("UPDATE features SET source = 'generated' WHERE product_id = ? AND source = ?", [productId, IMPORT_SOURCE])) as [{ affectedRows?: number }, unknown];
-  const [scenarios] = (await connection.execute("UPDATE scenarios s JOIN features f ON f.id = s.feature_id SET s.source = 'generated' WHERE f.product_id = ? AND s.source = ?", [productId, IMPORT_SOURCE])) as [{ affectedRows?: number }, unknown];
+  const [features] = (await connection.execute(`UPDATE features SET source = 'generated' WHERE product_id = ? AND source = '${IMPORT_SOURCE}'`, [productId])) as [{ affectedRows?: number }, unknown];
+  const [scenarios] = (await connection.execute(`UPDATE scenarios s JOIN features f ON f.id = s.feature_id SET s.source = 'generated' WHERE f.product_id = ? AND s.source = '${IMPORT_SOURCE}'`, [productId])) as [{ affectedRows?: number }, unknown];
   return { features: Number(features?.affectedRows ?? 0), scenarios: Number(scenarios?.affectedRows ?? 0) };
 }
 
