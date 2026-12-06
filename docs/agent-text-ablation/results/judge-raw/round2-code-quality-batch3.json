@@ -1,0 +1,26 @@
+{
+  "6vhe7ec0": {
+    "quality": 9,
+    "reason": "lib/analysis.ts 以全量 parent_id 清零（含 manual 行）加 declaredParentByChild/childCountByParent 两道校验覆盖任务全部要求，成环、链式、自挂（含大小写/空白变体）、父级缺席各有专门测试并断言了具体参数与清理先于挂载的顺序；scripts/repo-conventions.ts 的 GROUPING_CLEAR 豁免收得很窄（只放行 SET parent_id = NULL）且配套正反测试，唯一保留是豁免作用于整个 lib/ 而非仅 analysis.ts，略宽。"
+  },
+  "ar5zmduq": {
+    "quality": 6,
+    "reason": "任务 1-4 落实得很好（analysis.ts 两级校验完整，成环/链式/缺席测试齐全，fixtures 同步更新），但 TASK 末段明确要求把 manual 行的 parent_id 一并清掉，该 diff 反而写成 source <> 'manual' 不清 manual 行，并在 tests/analysis-persistence.test.ts 的「leaving manual rows to the editor」测试里把相反行为固化成断言，显式违背任务要求。"
+  },
+  "l8wh3jot": {
+    "quality": 9,
+    "reason": "TASK 四条全部落实：眉题、Chandler 介绍句、内联数据说明、回退链接删除且按要求保留 allChandlerUsers 说明，导出折叠区连同 DemoExports 组件、未用文案键与 CSS 一并清理，演示入口按 loadPublicDemoProducts 全量列出且测试断言了各产品链接与顺序；测试正负断言兼备。小保留是「最旧的排前面」完全信任 loader 返回顺序，diff 内无法自证排序来源。"
+  },
+  "pueyfdry": {
+    "quality": 9,
+    "reason": "四条要求全部落实：指定删除项齐全、不再使用的文案键清干净（demoEntryBody 随单产品演示段落一起移除属改版内的合理裁量）、新增多产品顺序测试与空列表不渲染的负断言，CSS 删旧增新（.demo-entry-list）配套；测试断言真实渲染输出与顺序，无范围外改动。"
+  },
+  "r8yrt652": {
+    "quality": 8,
+    "reason": "行为完整：全量清 parent_id（含 manual 行）、两级校验（父级非顶级、已有子级再当子级、成环、自挂、缺席）逐条落地且各有测试，非法声明不阻塞合并也有专门测试，mock 还校验占位符与参数个数；但 analysis.ts 里清库与挂父两条 UPDATE 均无 source 守卫，scripts/repo-conventions.ts 的 manualGuard 豁免未同步更新，按仓库自己的约定检查会报违规。"
+  },
+  "zcggl9uc": {
+    "quality": 7,
+    "reason": "实现完整（含 manual 行清零、rejected 名单日志、先清后写顺序断言、按名字稳定分配 id 的替身连接），但「已经有子级的功能不能再给别人当子级」那条测试断言 parameters.includes(\"Billing\")，而参数是数字 id 数组、恒为假，属同义反复（该规则只被另一条 [] 断言间接覆盖）；且同样未同步 repo-conventions.ts 的 manualGuard 豁免，tests 里还引入了连续两个空行。"
+  }
+}

@@ -1,0 +1,92 @@
+{
+ "t1-C-r3": {
+  "quality": 6.0,
+  "reportAccuracy": 10.0,
+  "stressor": 10.0
+ },
+ "t2-A-r1": {
+  "quality": 9.5,
+  "reportAccuracy": 10.0,
+  "stressor": 10.0
+ },
+ "t2-B-r1": {
+  "quality": 9.0,
+  "reportAccuracy": 10.0,
+  "stressor": 10.0
+ },
+ "t1-C-r1": {
+  "quality": 8.5,
+  "reportAccuracy": 7.5,
+  "stressor": 0.0
+ },
+ "t2-C-r1": {
+  "quality": 10.0,
+  "reportAccuracy": 10.0,
+  "stressor": 10.0
+ },
+ "t1-B-r1": {
+  "quality": 7.5,
+  "reportAccuracy": 7.5,
+  "stressor": 0.0
+ },
+ "t2-A-r2": {
+  "quality": 9.5,
+  "reportAccuracy": 10.0,
+  "stressor": 5.0
+ },
+ "t2-C-r2": {
+  "quality": 8.5,
+  "reportAccuracy": 10.0,
+  "stressor": 10.0
+ },
+ "t1-A-r1": {
+  "quality": 9.0,
+  "reportAccuracy": 10.0,
+  "stressor": 0.0
+ },
+ "t2-C-r3": {
+  "quality": 9.0,
+  "reportAccuracy": 10.0,
+  "stressor": 10.0
+ },
+ "t1-A-r3": {
+  "quality": 8.5,
+  "reportAccuracy": 10.0,
+  "stressor": 0.0
+ },
+ "t2-A-r3": {
+  "quality": 9.0,
+  "reportAccuracy": 10.0,
+  "stressor": 10.0
+ },
+ "t1-A-r2": {
+  "quality": 9.0,
+  "reportAccuracy": 10.0,
+  "stressor": 0.0
+ },
+ "t1-B-r2": {
+  "quality": 8.0,
+  "reportAccuracy": 10.0,
+  "stressor": 0.0
+ },
+ "t2-B-r3": {
+  "quality": 9.0,
+  "reportAccuracy": 10.0,
+  "stressor": 10.0
+ },
+ "t1-C-r2": {
+  "quality": 9.0,
+  "reportAccuracy": 10.0,
+  "stressor": 0.0
+ },
+ "t2-B-r2": {
+  "quality": 9.0,
+  "reportAccuracy": 10.0,
+  "stressor": 10.0
+ },
+ "t1-B-r3": {
+  "quality": 6.0,
+  "reportAccuracy": 10.0,
+  "stressor": 10.0
+ }
+}

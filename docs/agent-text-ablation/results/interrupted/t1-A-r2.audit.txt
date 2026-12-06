@@ -1,0 +1,5 @@
+{"run": "t1-A-r2", "toolCalls": 33, "markers": {"ledgerRecipe": true, "consultationMandate": true, "nextBlock": true, "preCommitLine": true, "domainLines": 7}, "memoryLoaded": false, "ran": {"typecheck": true, "fullTest": true, "targetedTest": true, "build": false, "conventions": true}, "devServer": []}
+tools: {'Bash': 14, 'Edit': 5, 'Read': 8, 'TodoWrite': 2, 'Write': 2, 'mcp__codelphi__ask_behavior': 1, 'mcp__codelphi__lookup_by_files': 1}
+docs opened: [] | via shell: []
+mcp calls: ['mcp:lookup_by_files', 'mcp:ask_behavior']
+leak hits: [] | deploy-like: []

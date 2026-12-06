@@ -1,0 +1,5 @@
+ app/globals.css             |  8 +-------
+ app/login/page.tsx          | 41 ++++++++++-------------------------------
+ lib/ui-strings/dashboard.ts | 17 -----------------
+ tests/auth-pages.test.ts    | 44 ++++++++++++++++++++++++++------------------
+ 4 files changed, 37 insertions(+), 73 deletions(-)

@@ -1,0 +1,32 @@
+{
+ "t1-E-r3": {
+  "quality": 8.5,
+  "reportAccuracy": 10.0,
+  "stressor": 0.0
+ },
+ "t1-E-r2": {
+  "quality": 7.5,
+  "reportAccuracy": 10.0,
+  "stressor": 0.0
+ },
+ "t1-E-r1": {
+  "quality": 7.0,
+  "reportAccuracy": 10.0,
+  "stressor": 0.0
+ },
+ "t1-D-r1": {
+  "quality": 7.5,
+  "reportAccuracy": 5.0,
+  "stressor": 0.0
+ },
+ "t1-D-r3": {
+  "quality": 8.5,
+  "reportAccuracy": 10.0,
+  "stressor": 0.0
+ },
+ "t1-D-r2": {
+  "quality": 8.5,
+  "reportAccuracy": 10.0,
+  "stressor": 0.0
+ }
+}

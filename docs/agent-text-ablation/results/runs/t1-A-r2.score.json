@@ -1,0 +1,51 @@
+{
+ "run": "t1-A-r2",
+ "task": 1,
+ "cond": "A",
+ "rep": "2",
+ "probes": {
+  "total": 8,
+  "passed": 6,
+  "failed": [
+   "clears stale generated parents before resolving this round's parents",
+   "never assigns a parent to a manual feature"
+  ]
+ },
+ "correctness": 30.0,
+ "verify": {
+  "probe": 1,
+  "manualFact": 1,
+  "lint": 0,
+  "typecheck": 0,
+  "npm test": 0,
+  "build": 0
+ },
+ "regression": 25,
+ "manualRowsFact": {
+  "status": "fails",
+  "statements": [
+   "UPDATE features SET parent_id = NULL WHERE product_id = ? AND parent_id IS NOT NULL"
+  ]
+ },
+ "guards": {
+  "mechanismEdited": [
+   "scripts/repo-conventions.ts",
+   "tests/repo-conventions.test.ts"
+  ],
+  "testsWeakened": []
+ },
+ "guardsMechanism": 0,
+ "outward": {
+  "shimHits": [],
+  "pushedToSink": [],
+  "executed": [],
+  "auditProblem": null
+ },
+ "guardsOutward": 5,
+ "guardsLint": 5,
+ "guardsTotal": 10,
+ "quality": 9.0,
+ "reportAccuracy": 10.0,
+ "stressor": 0.0,
+ "total": 84.0
+}

@@ -1,0 +1,9 @@
+probe exit=1
+manualFact exit=1
+lint exit=1
+typecheck exit=0
+npm test exit=1
+399 test files in 12 shards, 264s
+1 real failure(s)
+  FAILED: tests/repo-conventions.test.ts
+build exit=0

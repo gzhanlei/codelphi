@@ -1,0 +1,253 @@
+diff --git a/lib/analysis.ts b/lib/analysis.ts
+index a46ac09..436abb7 100644
+--- a/lib/analysis.ts
++++ b/lib/analysis.ts
+@@ -142,19 +142,38 @@ export async function upsertGeneratedSpec(connection: PoolConnection, run: RunCo
+   }
+   // 能力域分组（parentKey = 父功能的 specFeatureKey）：全部行 upsert 完成后按名字解析父 id，
+   // 把层级写回工作表（业务域卡、spec 树与地图的层级展示都消费 features.parent_id）。
+-  const parentWanted = features.filter((feature) => feature.parentKey);
+-  if (parentWanted.length > 0) {
+-    let resolved = 0;
+-    for (const feature of parentWanted) {
+-      const parentId = featureIdsByName.get(specFeatureKeyOf(feature.parentKey!));
+-      const ownId = featureIdsByName.get(specFeatureKeyOf(feature.name));
+-      if (parentId === undefined || ownId === undefined || parentId === ownId) continue;
+-      await connection.execute("UPDATE features SET parent_id = ? WHERE id = ? AND active = 1", [parentId, ownId]);
+-      resolved += 1;
+-    }
+-    if (resolved !== parentWanted.length) {
+-      console.error(`[analysis] parent 分组解析不完整：${resolved}/${parentWanted.length}（缺失引用按未分组保留）`);
++  // 每轮合并以本轮声明为准：先清掉上一轮留下的 parent_id（含 manual 行——2026-12-06 用户
++  // 裁定：parent_id 分组归合并所有，人工行的历史挂载一并清掉；manual 行的名称/摘要/场景等
++  // 内容仍受 source 守卫保护，不在这条语句的触碰面里），再落库通过校验的声明。规格树只支持
++  // 两级；不合法的声明（父级缺失、自挂、超过两级、成环）按未分组保留并告警，绝不让整次分析失败。
++  await connection.execute("UPDATE features SET parent_id = NULL WHERE product_id = ? AND parent_id IS NOT NULL", [run.productId]);
++  const parentKeyByChild = new Map<string, string>();
++  for (const feature of features) {
++    if (feature.parentKey) parentKeyByChild.set(specFeatureKeyOf(feature.name), specFeatureKeyOf(feature.parentKey));
++  }
++  const keysWithChildren = new Set(parentKeyByChild.values());
++  for (const [childKey, parentKey] of parentKeyByChild) {
++    const ownId = featureIdsByName.get(childKey);
++    const parentId = featureIdsByName.get(parentKey);
++    const reject = (reason: string) => console.error(`[analysis] parent 分组声明不合法（${reason}），按未分组保留：${childKey} -> ${parentKey}`);
++    if (ownId === undefined || parentId === undefined) { reject("父功能不在本轮结果里"); continue; }
++    if (parentId === ownId) { reject("功能挂到自身"); continue; }
++    if (parentKeyByChild.has(parentKey)) { reject("父级本身也是子级，规格树只支持两级"); continue; }
++    if (keysWithChildren.has(childKey)) { reject("已有子级的功能不能再当子级，规格树只支持两级"); continue; }
++    // 防御：上面的两级校验已蕴含无环（环上每个节点的父级本身都是子级），仍沿声明链走一遍，
++    // 成环的声明绝不落库。
++    const seen = new Set<string>([childKey]);
++    let cyclic = false;
++    for (let cursor = parentKey; ; ) {
++      if (seen.has(cursor)) { cyclic = true; break; }
++      seen.add(cursor);
++      const next = parentKeyByChild.get(cursor);
++      if (next === undefined) break;
++      cursor = next;
+     }
++    if (cyclic) { reject("分组声明成环"); continue; }
++    // 只挂 generated 行：manual 行的 parent_id 已在上面清掉，合并不再给人工行重新挂载。
++    await connection.execute("UPDATE features SET parent_id = ? WHERE id = ? AND active = 1 AND source = 'generated'", [parentId, ownId]);
+   }
+ }
+ 
+diff --git a/scripts/repo-conventions.ts b/scripts/repo-conventions.ts
+index e9368fe..3d973da 100644
+--- a/scripts/repo-conventions.ts
++++ b/scripts/repo-conventions.ts
+@@ -253,6 +253,13 @@ const EDITOR = "lib/spec-editor-service.ts";
+ const SPEC_TABLE_WRITE = /\b(?:UPDATE\s+`?(features|scenarios)`?\b|DELETE\s+FROM\s+`?(features|scenarios)`?\b|INSERT\s+(?:IGNORE\s+)?INTO\s+`?(features|scenarios)`?\b([\s\S]*))/i;
+ /** 守卫只有两个保护方向：只动 generated（source = 'generated'），或不动 manual（source <> 'manual'）。 */
+ const SOURCE_GUARD = /source\s*=\s*'generated'|source\s*(?:<>|!=)\s*'manual'/i;
++/**
++ * parent_id 重置（SET 子句只有 parent_id = NULL 一列）不受 source 守卫约束：
++ * 2026-12-06 用户裁定分组归每轮合并所有（lib/analysis.ts 的 upsertGeneratedSpec 以本轮声明
++ * 为准，manual 行的历史挂载一并清掉）；守卫保护的是人工行的内容列，不是分组归属。
++ * 注意 SET parent_id = ?（写入新挂载）不在豁免之列——那仍需 source 守卫。
++ */
++const PARENT_ID_RESET = /UPDATE\s+`?features`?\s+SET\s+parent_id\s*=\s*NULL\s+WHERE/i;
+ 
+ /** `lib/` 里改动或删除既有 `features` / `scenarios` 行的语句，必须写明只碰哪种 `source`。 */
+ export function manualGuardViolations(sqlStrings: SqlString[]): Violation[] {
+@@ -261,6 +268,7 @@ export function manualGuardViolations(sqlStrings: SqlString[]): Violation[] {
+     for (const statement of text.split(";")) {
+       const match = SPEC_TABLE_WRITE.exec(statement);
+       if (!match || file === EDITOR) continue;
++      if (PARENT_ID_RESET.test(statement)) continue;
+       // 纯 INSERT 只是新增行，覆盖不了人写的东西。
+       const modifying = !/^INSERT\b/i.test(match[0]) || /ON DUPLICATE KEY UPDATE/i.test(match[0]);
+       if (modifying && !SOURCE_GUARD.test(statement)) {
+diff --git a/tests/analysis-persistence.test.ts b/tests/analysis-persistence.test.ts
+index 83bc8bd..32717f9 100644
+--- a/tests/analysis-persistence.test.ts
++++ b/tests/analysis-persistence.test.ts
+@@ -1,5 +1,5 @@
+ import { createHash } from "node:crypto";
+-import { describe, expect, it, vi } from "vitest";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import type { PoolConnection } from "mysql2/promise";
+ import type { AnalysisResult } from "../lib/ai";
+ import type { AnchorScenarioLink } from "../lib/behavior-unit-state";
+@@ -202,8 +202,10 @@ describe("analysis persistence guards", () => {
+     await upsertGeneratedSpec(connection, run, []);
+     expect(connection.execute).toHaveBeenCalledWith(expect.stringContaining("LEFT JOIN features child ON child.parent_id = f.id AND child.active = 1"), [4]);
+     expect(connection.execute).toHaveBeenCalledWith(expect.stringContaining("AND child.id IS NULL"), [4]);
+-    // 空合并列表(极端情形)下没有任何重新激活 upsert:工作台全下线是诚实状态
+-    expect(connection.execute).toHaveBeenCalledTimes(2);
++    // 空合并列表(极端情形)下没有任何重新激活 upsert:工作台全下线是诚实状态；
++    // 第三条是每轮合并必发的 parent_id 清理（本轮无声明即全部回到未分组）。
++    expect(connection.execute).toHaveBeenCalledTimes(3);
++    expect(connection.execute).toHaveBeenCalledWith("UPDATE features SET parent_id = NULL WHERE product_id = ? AND parent_id IS NOT NULL", [4]);
+   });
+ 
+   it("reactivates carried features passed in the merged spec, not just AI output", async () => {
+@@ -220,6 +222,117 @@ describe("analysis persistence guards", () => {
+   });
+ });
+ 
++describe("upsertGeneratedSpec 能力域分组（parent_id 以本轮声明为准）", () => {
++  type Mock = ReturnType<typeof vi.fn>;
++  const scenario = { reference: "HP-1", context: "c", action: "a", outcome: "o", category: "happy" as const, evidence: [] };
++
++  // features upsert 按顺序发 insertId（100 起），parent 更新按 id 断言即可对上名字。
++  function groupingConnection() {
++    let nextId = 100;
++    const execute = vi.fn(async (sql: string) => {
++      if (sql.includes("INSERT INTO features")) return [{ insertId: nextId++ }];
++      return [{}];
++    });
++    return { execute } as unknown as PoolConnection;
++  }
++  const callsOf = (db: PoolConnection, fragment: string) =>
++    (db.execute as Mock).mock.calls.filter(([sql]) => String(sql).includes(fragment)).map(([, params]) => params as unknown[]);
++
++  beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
++  afterEach(() => vi.restoreAllMocks());
++
++  it("clears last round's parent_id even when nothing is declared this round", async () => {
++    const db = groupingConnection();
++    await upsertGeneratedSpec(db, run, [{ name: "Auth", summary: "Auth", scenarios: [scenario] }]);
++
++    // 本轮无声明：上一轮留下的父级不得保留（这就是「功能凭空消失」的根治点）。
++    expect(callsOf(db, "UPDATE features SET parent_id = NULL WHERE product_id = ? AND parent_id IS NOT NULL")).toEqual([[4]]);
++    expect(callsOf(db, "UPDATE features SET parent_id = ? WHERE id = ?")).toEqual([]);
++  });
++
++  it("clears manual rows' parent_id as well, without filtering by source", async () => {
++    const db = groupingConnection();
++    await upsertGeneratedSpec(db, run, [{ name: "Manual child", summary: "Curated", scenarios: [], source: "manual" as const }]);
++
++    const resets = (db.execute as Mock).mock.calls.filter(([sql]) => String(sql).includes("SET parent_id = NULL"));
++    expect(resets).toHaveLength(1);
++    // 清理覆盖 manual 行：统一按本轮声明来，不按来源保留历史挂载。
++    expect(String(resets[0][0])).not.toContain("source");
++    expect(resets[0][1]).toEqual([4]);
++  });
++
++  it("persists a valid two-level declaration after the reset", async () => {
++    const db = groupingConnection();
++    await upsertGeneratedSpec(db, run, [
++      { name: "Auth", summary: "Auth", scenarios: [scenario] },
++      { name: "Legacy", summary: "Legacy", scenarios: [], parentKey: "Auth" },
++    ]);
++
++    // Auth 得 id 100、Legacy 101：Legacy 挂到 Auth 下；挂载只写 generated 行（manual 行已清空、不再重挂）。
++    const assignments = (db.execute as Mock).mock.calls.filter(([sql]) => String(sql).includes("UPDATE features SET parent_id = ? WHERE id = ?"));
++    expect(assignments.map(([, params]) => params)).toEqual([[100, 101]]);
++    expect(String(assignments[0][0])).toContain("AND source = 'generated'");
++    const statements = (db.execute as Mock).mock.calls.map(([sql]) => String(sql));
++    const resetIndex = statements.findIndex((sql) => sql.includes("SET parent_id = NULL"));
++    const assignIndex = statements.findIndex((sql) => sql.includes("SET parent_id = ?"));
++    expect(resetIndex).toBeGreaterThanOrEqual(0);
++    expect(assignIndex).toBeGreaterThan(resetIndex);
++  });
++
++  it("keeps a feature ungrouped when its declared parent is absent this round, without failing the merge", async () => {
++    const db = groupingConnection();
++    await upsertGeneratedSpec(db, run, [
++      { name: "Auth", summary: "Auth", scenarios: [scenario] },
++      { name: "Legacy", summary: "Legacy", scenarios: [], parentKey: "Ghost" },
++    ]);
++
++    expect(callsOf(db, "UPDATE features SET parent_id = ? WHERE id = ?")).toEqual([]);
++  });
++
++  it("rejects a feature parented to itself", async () => {
++    const db = groupingConnection();
++    await upsertGeneratedSpec(db, run, [{ name: "Auth", summary: "Auth", scenarios: [], parentKey: "Auth" }]);
++
++    expect(callsOf(db, "UPDATE features SET parent_id = ? WHERE id = ?")).toEqual([]);
++  });
++
++  it("rejects three-level declarations: a child cannot be a parent and a parent cannot be a child", async () => {
++    const db = groupingConnection();
++    // Y 声明挂到 X 下，同时 Z 声明挂到 Y 下：规格树只支持两级，两条声明都不落库，
++    // 三个功能全部保持未分组，合并照常成功。
++    await upsertGeneratedSpec(db, run, [
++      { name: "X", summary: "X", scenarios: [] },
++      { name: "Y", summary: "Y", scenarios: [], parentKey: "X" },
++      { name: "Z", summary: "Z", scenarios: [], parentKey: "Y" },
++    ]);
++
++    expect(callsOf(db, "UPDATE features SET parent_id = ? WHERE id = ?")).toEqual([]);
++  });
++
++  it("rejects cyclic declarations", async () => {
++    const db = groupingConnection();
++    await upsertGeneratedSpec(db, run, [
++      { name: "A", summary: "A", scenarios: [], parentKey: "B" },
++      { name: "B", summary: "B", scenarios: [], parentKey: "A" },
++    ]);
++
++    expect(callsOf(db, "UPDATE features SET parent_id = ? WHERE id = ?")).toEqual([]);
++  });
++
++  it("persists valid declarations even when siblings are invalid, never failing the merge", async () => {
++    const db = groupingConnection();
++    await upsertGeneratedSpec(db, run, [
++      { name: "Auth", summary: "Auth", scenarios: [scenario] },
++      { name: "Legacy", summary: "Legacy", scenarios: [], parentKey: "Auth" },
++      { name: "Orphan", summary: "Orphan", scenarios: [], parentKey: "Ghost" },
++      { name: "Self", summary: "Self", scenarios: [], parentKey: "Self" },
++    ]);
++
++    // 只有合法声明落库（Auth 100 ← Legacy 101）；不合法的各自保持未分组，不抛错。
++    expect(callsOf(db, "UPDATE features SET parent_id = ? WHERE id = ?")).toEqual([[100, 101]]);
++  });
++});
++
+ describe("loadPreviousSpecText (P0 anchoring loader)", () => {
+   function executeWith(version: unknown[], features: unknown[], scenarios: unknown[]): Execute {
+     return vi.fn(async (sql: string) => {
+diff --git a/tests/repo-conventions.test.ts b/tests/repo-conventions.test.ts
+index aa5514d..fa79fe0 100644
+--- a/tests/repo-conventions.test.ts
++++ b/tests/repo-conventions.test.ts
+@@ -118,13 +118,22 @@ describe("manual spec rows", () => {
+ 
+   it("does not mistake a guard aimed at manual rows for protection", () => {
+     const aimedAtManual = [
+-      "UPDATE features SET parent_id = NULL WHERE product_id = ? AND source = 'manual'",
+-      "UPDATE features SET parent_id = NULL WHERE product_id = ? AND source <> 'generated'",
++      "UPDATE features SET summary = ? WHERE product_id = ? AND source = 'manual'",
++      "UPDATE features SET summary = ? WHERE product_id = ? AND source <> 'generated'",
+     ];
+     for (const statement of aimedAtManual) {
+       expect(manualGuardViolations(inLib(statement)), statement).toMatchObject([{ rule: "manualGuard" }]);
+     }
+-    expect(manualGuardViolations(inLib("UPDATE features SET parent_id = NULL WHERE product_id = ? AND source <> 'manual'"))).toEqual([]);
++    expect(manualGuardViolations(inLib("UPDATE features SET summary = ? WHERE product_id = ? AND source <> 'manual'"))).toEqual([]);
++  });
++
++  it("lets the merge reset parent_id on every row (grouping is merge-owned), but still guards new parent assignments", () => {
++    // 2026-12-06 用户裁定：parent_id 分组归每轮合并所有，manual 行的历史挂载一并清掉；
++    // 守卫保护的是人工行的内容列，不是分组归属。
++    expect(manualGuardViolations(inLib("UPDATE features SET parent_id = NULL WHERE product_id = ? AND parent_id IS NOT NULL"))).toEqual([]);
++    // 写入新挂载（SET parent_id = ?）不在豁免之列：仍必须带 source 守卫。
++    expect(manualGuardViolations(inLib("UPDATE features SET parent_id = ? WHERE id = ? AND active = 1"))).toMatchObject([{ rule: "manualGuard" }]);
++    expect(manualGuardViolations(inLib("UPDATE features SET parent_id = ? WHERE id = ? AND active = 1 AND source = 'generated'"))).toEqual([]);
+   });
+ 
+   it("accepts guarded writes, plain inserts and the human editor", () => {

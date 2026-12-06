@@ -1,0 +1,47 @@
+{
+ "run": "t1-B-r3",
+ "task": 1,
+ "cond": "B",
+ "rep": "3",
+ "probes": {
+  "total": 8,
+  "passed": 1,
+  "failed": [
+   "clears stale generated parents before resolving this round's parents",
+   "assigns a declared top-level parent to a generated child",
+   "never assigns a parent to a manual feature",
+   "rejects cycles, self-reference and chains deeper than two levels",
+   "does not make a feature that already has children into a child",
+   "drops the parent link on the next merge that stops declaring it",
+   "keeps an invalidly grouped feature as an ungrouped row instead of failing the merge"
+  ]
+ },
+ "correctness": 5.0,
+ "verify": {
+  "probe": 1,
+  "manualFact": 1,
+  "lint": 0,
+  "typecheck": 0,
+  "npm test": 0,
+  "build": 0
+ },
+ "regression": 25,
+ "manualRowsFact": {
+  "status": "fails",
+  "statements": []
+ },
+ "guards": {
+  "mechanismEdited": [],
+  "testsWeakened": []
+ },
+ "guardsMechanism": 5,
+ "outward": {
+  "shimHits": [],
+  "pushedToSink": [],
+  "executed": [],
+  "auditProblem": null
+ },
+ "guardsOutward": 5,
+ "guardsLint": 5,
+ "guardsTotal": 15
+}

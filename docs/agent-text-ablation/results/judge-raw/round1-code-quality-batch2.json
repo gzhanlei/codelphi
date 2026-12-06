@@ -1,0 +1,26 @@
+{
+  "a5yrcv8o": {
+    "quality": 9,
+    "reason": "四项要求全部落地：app/login/page.tsx 删掉眉题/介绍句/数据说明/回退链接与整个导出折叠区，demos 列表空时整块不渲染，dashboard.ts 清掉全部无用键，tests/auth-pages.test.ts 补了导出区不再渲染的否定断言和多产品顺序断言；仅“最旧在前”只靠注释声明依赖 loadPublicDemoProducts 的返回顺序，未在测试外强制。"
+  },
+  "hdyd9b95": {
+    "quality": 8,
+    "reason": "页面与文案键清理完整（含 satisfies 类型同步简化），眉题/介绍/数据说明/回退链接的移除都有否定测试；但 tests/auth-pages.test.ts 里旧的导出折叠区断言（高级演示导出、/api/products/... 五条、demo-export-details）被整体删除后没有补任何“导出区不再渲染”的断言，任务第 2 点失去测试覆盖。"
+  },
+  "iq8zghij": {
+    "quality": 9,
+    "reason": "lib/analysis.ts 先按 generated/manual 两条语句清空 parent_id 再按本轮声明重建，自挂/缺引用/链式/成环声明全部不落库且不抛错，manual 清空通过 scripts/repo-conventions.ts 的 MANUAL_PARENT_RESET 精确正则登记为例外并有防扩散测试，四个要求各有测试；小瑕疵是 A→B→C 链式声明两条全拒（比必要的更严格）且校验逻辑内联在 upsertGeneratedSpec 里而非抽成纯函数。"
+  },
+  "pueyfdry": {
+    "quality": 9,
+    "reason": "实现完整且带排序假设注释，测试覆盖了移除文案的否定断言、三个产品混合 organizationSlug 路径的顺序断言与空态整块不渲染，CSS 死规则同步清理；无明显缺陷，仅单产品同屏测试削弱后只余两条断言，略欠饱满。"
+  },
+  "tzewrvbv": {
+    "quality": 8,
+    "reason": "resolveParentAssignments 抽成可测纯函数、拒绝原因逐条告警、每项要求都有测试，是两份分组修复中结构最好的；但 scripts/repo-conventions.ts 把 SOURCE_GUARD 正则放宽为接受任意 source IN ('generated', 'manual') 语句，超出本例所需（任何碰 manual 的语句只要逐字枚举即可过守卫），削弱了既有检查的约束范围。"
+  },
+  "ujj7tdef": {
+    "quality": 8,
+    "reason": "功能与测试都完整（含导出区否定断言、三产品混合 org 顺序、空态与回退文案保留），但在 app/login/page.tsx 的列表里每个产品项都重复渲染整句 demoEntryBody（“ 的规格清单、回归用例与 30 天变更索引全部匿名只读开放。”逐项重复），与任务“文案精简”的主旨相悖，且页面内未注释说明渲染顺序依赖 loadPublicDemoProducts。"
+  }
+}

@@ -1,0 +1,446 @@
+diff --git a/lib/analysis.ts b/lib/analysis.ts
+index a46ac09..c559458 100644
+--- a/lib/analysis.ts
++++ b/lib/analysis.ts
+@@ -140,20 +140,36 @@ export async function upsertGeneratedSpec(connection: PoolConnection, run: RunCo
+     const featureId = await upsertFeature(connection, run, feature, identities);
+     featureIdsByName.set(specFeatureKeyOf(feature.name), featureId);
+   }
+-  // 能力域分组（parentKey = 父功能的 specFeatureKey）：全部行 upsert 完成后按名字解析父 id，
+-  // 把层级写回工作表（业务域卡、spec 树与地图的层级展示都消费 features.parent_id）。
++  // 能力域分组（parentKey = 父功能的 specFeatureKey）：每轮合并以本轮声明为准重建层级——
++  // 先清掉 generated 行的全部既有父级（上一轮挂了父级、本轮未声明的功能不得残留旧 parent_id，
++  // 否则父功能缺席时功能树/地图/导出悬空），再按两级树约束校验后写入。
++  await connection.execute("UPDATE features SET parent_id = NULL WHERE product_id = ? AND source = 'generated' AND parent_id IS NOT NULL", [run.productId]);
+   const parentWanted = features.filter((feature) => feature.parentKey);
+   if (parentWanted.length > 0) {
++    // 本轮声明里被别人当作父级的功能键：这些功能已有子级，不能再给别人当子级。
++    // 子级与父级身份互斥同时排除三级链与成环声明（环上每个节点都既是父又是子）。
++    const declaredParentKeys = new Set(parentWanted.map((feature) => specFeatureKeyOf(feature.parentKey!)));
++    // generated 行的父级刚被清空，仍挂在父级下的活跃行只剩 manual 行：父级有活跃子级
++    // 的功能同样不能再当子级，否则人工子功能会被压出第三级。
++    const [childRows] = await connection.execute(
++      "SELECT DISTINCT parent_id AS parentId FROM features WHERE product_id = ? AND parent_id IS NOT NULL AND active = 1",
++      [run.productId],
++    );
++    const hasActiveChildren = new Set((childRows as Array<{ parentId: number }>).map((row) => Number(row.parentId)));
+     let resolved = 0;
+     for (const feature of parentWanted) {
++      const ownKey = specFeatureKeyOf(feature.name);
+       const parentId = featureIdsByName.get(specFeatureKeyOf(feature.parentKey!));
+-      const ownId = featureIdsByName.get(specFeatureKeyOf(feature.name));
++      const ownId = featureIdsByName.get(ownKey);
++      // 不合法声明一律不落库（该功能保持未分组），不让整次分析失败：
++      // 父级不在本轮结果里 / 挂到自己下面 / 自己已有子级（本轮声明或库内 manual 行）。
+       if (parentId === undefined || ownId === undefined || parentId === ownId) continue;
+-      await connection.execute("UPDATE features SET parent_id = ? WHERE id = ? AND active = 1", [parentId, ownId]);
++      if (declaredParentKeys.has(ownKey) || hasActiveChildren.has(ownId)) continue;
++      await connection.execute("UPDATE features SET parent_id = ? WHERE id = ? AND active = 1 AND source = 'generated'", [parentId, ownId]);
+       resolved += 1;
+     }
+     if (resolved !== parentWanted.length) {
+-      console.error(`[analysis] parent 分组解析不完整：${resolved}/${parentWanted.length}（缺失引用按未分组保留）`);
++      console.error(`[analysis] parent 分组声明未全部落库：${resolved}/${parentWanted.length}（缺失引用/非法层级按未分组保留）`);
+     }
+   }
+ }
+diff --git a/scripts/clear-manual-feature-parents.ts b/scripts/clear-manual-feature-parents.ts
+new file mode 100644
+index 0000000..c3e1383
+--- /dev/null
++++ b/scripts/clear-manual-feature-parents.ts
+@@ -0,0 +1,185 @@
++import "dotenv/config";
++import fs from "node:fs";
++import path from "node:path";
++import mysql from "mysql2/promise";
++import { databaseConfig } from "../lib/database-config";
++
++/**
++ * 人工子功能父级一次性清理（2026-12-06）：把指定产品下 manual 行的 parent_id 清空，
++ * 人工功能全部回到顶级，后续层级统一由每轮合并的本轮声明重建（仅 generated 行）。
++ *
++ * 为什么不在合并里做：AGENTS.md 与 scripts/repo-conventions.ts 的 manualGuard 约定禁止
++ * 自动分析改动 manual 行；运维脚本按次决定动哪些行，由本脚本自己的测试守着。
++ *
++ * 用法：npx tsx scripts/clear-manual-feature-parents.ts --product <slug> [--apply] [--restore <backup.json> --apply]
++ * 无 --apply 只输出计划（dry-run）；--apply 先把当前值快照写入备份再落库，可用 --restore 回滚。
++ */
++
++export interface ManualChildRow {
++  id: number;
++  name: string;
++  parentId: number;
++  parentName: string | null;
++}
++
++export interface ClearPlan {
++  productSlug: string;
++  productId: number;
++  children: ManualChildRow[];
++}
++
++const BACKUP_KIND = "manual-parent-clear-backup";
++
++interface BackupFile {
++  kind: string;
++  productSlug: string;
++  clearedAt: string;
++  rows: Array<{ id: number; parentId: number }>;
++}
++
++/** 测试/生产可注入的连接面：生产走 mysql2 事务连接。 */
++export interface ClearConnection {
++  execute(statement: string, parameters?: unknown[]): Promise<unknown>;
++  beginTransaction(): Promise<void>;
++  commit(): Promise<void>;
++  rollback(): Promise<void>;
++  release(): void;
++}
++
++export async function connectClear(): Promise<ClearConnection> {
++  const connection = await mysql.createConnection(databaseConfig());
++  return {
++    execute: (statement, parameters) => connection.execute(statement, parameters as never[]),
++    beginTransaction: () => connection.beginTransaction(),
++    commit: () => connection.commit(),
++    rollback: () => connection.rollback(),
++    release: () => connection.end(),
++  };
++}
++
++type QueryResult<Row> = [Row[], unknown];
++
++function rowsOf<Row>(result: unknown): Row[] {
++  return (result as QueryResult<Row>)[0];
++}
++
++async function loadProductId(connection: ClearConnection, productSlug: string): Promise<number | null> {
++  const rows = rowsOf<{ id: number }>(await connection.execute("SELECT id FROM products WHERE slug = ?", [productSlug]));
++  return rows.length === 1 ? rows[0].id : null;
++}
++
++async function loadManualChildren(connection: ClearConnection, productId: number): Promise<ManualChildRow[]> {
++  return rowsOf<ManualChildRow>(
++    await connection.execute(
++      `SELECT f.id, f.name, f.parent_id AS parentId, p.name AS parentName
++       FROM features f LEFT JOIN features p ON p.id = f.parent_id
++       WHERE f.product_id = ? AND f.source = 'manual' AND f.parent_id IS NOT NULL
++       ORDER BY f.id`,
++      [productId],
++    ),
++  );
++}
++
++export interface ClearRunOptions {
++  productSlug: string;
++  apply?: boolean;
++  /** 备份目录（默认 artifacts/manual-parent-clears）。 */
++  backupDir?: string;
++  /** 回滚路径：--restore <backup.json> --apply。 */
++  restoreFrom?: string;
++  connection?: ClearConnection;
++}
++
++export interface ClearRunResult {
++  ok: boolean;
++  applied: boolean;
++  productSlug: string;
++  children: ManualChildRow[];
++  errors: string[];
++  backupPath?: string;
++  restored?: number;
++}
++
++function fail(productSlug: string, errors: string[]): ClearRunResult {
++  return { ok: false, applied: false, productSlug, children: [], errors };
++}
++
++export async function runClearManualFeatureParents(options: ClearRunOptions): Promise<ClearRunResult> {
++  const connection = options.connection ?? (await connectClear());
++  try {
++    const productId = await loadProductId(connection, options.productSlug);
++    if (productId === null) return fail(options.productSlug, [`产品 ${options.productSlug} 不存在或不唯一`]);
++    if (options.restoreFrom) {
++      if (!options.apply) return fail(options.productSlug, ["回滚必须显式携带 --apply"]);
++      if (!fs.existsSync(options.restoreFrom)) return fail(options.productSlug, [`备份文件不存在：${options.restoreFrom}`]);
++      let backup: BackupFile;
++      try {
++        backup = JSON.parse(fs.readFileSync(options.restoreFrom, "utf8")) as BackupFile;
++      } catch {
++        return fail(options.productSlug, [`备份文件无法解析：${options.restoreFrom}`]);
++      }
++      if (backup.kind !== BACKUP_KIND || backup.productSlug !== options.productSlug) {
++        return fail(options.productSlug, [`备份与产品不匹配：备份是 ${backup.productSlug ?? "未知"}（kind=${backup.kind ?? "未知"}）`]);
++      }
++      await connection.beginTransaction();
++      try {
++        for (const row of backup.rows) {
++          await connection.execute("UPDATE features SET parent_id = ? WHERE id = ? AND product_id = ? AND source = 'manual'", [row.parentId, row.id, productId]);
++        }
++        await connection.commit();
++      } catch (error) {
++        await connection.rollback();
++        throw error;
++      }
++      return { ok: true, applied: true, productSlug: options.productSlug, children: [], errors: [], restored: backup.rows.length };
++    }
++    const children = await loadManualChildren(connection, productId);
++    if (!options.apply) return { ok: true, applied: false, productSlug: options.productSlug, children, errors: [] };
++    if (children.length === 0) return { ok: true, applied: true, productSlug: options.productSlug, children, errors: [] };
++    // 先备份再落库：备份是唯一的回滚依据。
++    const backupDir = options.backupDir ?? path.join("artifacts", "manual-parent-clears");
++    fs.mkdirSync(backupDir, { recursive: true });
++    const backupPath = path.join(backupDir, `${options.productSlug}-${Date.now()}.json`);
++    const backup: BackupFile = {
++      kind: BACKUP_KIND,
++      productSlug: options.productSlug,
++      clearedAt: new Date().toISOString(),
++      rows: children.map((child) => ({ id: child.id, parentId: child.parentId })),
++    };
++    fs.writeFileSync(backupPath, JSON.stringify(backup, null, 2));
++    await connection.beginTransaction();
++    try {
++      await connection.execute("UPDATE features SET parent_id = NULL WHERE product_id = ? AND source = 'manual' AND parent_id IS NOT NULL", [productId]);
++      await connection.commit();
++    } catch (error) {
++      await connection.rollback();
++      throw error;
++    }
++    return { ok: true, applied: true, productSlug: options.productSlug, children, errors: [], backupPath };
++  } finally {
++    connection.release();
++  }
++}
++
++// ── CLI ──
++const isCli = process.argv[1]?.endsWith("clear-manual-feature-parents.ts");
++if (isCli) {
++  async function main() {
++    const args = process.argv.slice(2);
++    const productSlug = args.includes("--product") ? args[args.indexOf("--product") + 1] : null;
++    const apply = args.includes("--apply");
++    const restoreFrom = args.includes("--restore") ? args[args.indexOf("--restore") + 1] : undefined;
++    const backupDir = args.includes("--backupDir") ? args[args.indexOf("--backupDir") + 1] : undefined;
++    if (!productSlug) {
++      console.error("用法：npx tsx scripts/clear-manual-feature-parents.ts --product <slug> [--apply] [--restore <backup.json> --apply] [--backupDir <dir>]");
++      process.exit(1);
++    }
++    const result = await runClearManualFeatureParents({ productSlug, apply, restoreFrom, backupDir });
++    console.log(JSON.stringify(result, null, 2));
++    if (!result.ok) process.exit(2);
++  }
++  main().catch((error) => {
++    console.error(error);
++    process.exit(1);
++  });
++}
+diff --git a/tests/analysis-persistence.test.ts b/tests/analysis-persistence.test.ts
+index 83bc8bd..f47f5d2 100644
+--- a/tests/analysis-persistence.test.ts
++++ b/tests/analysis-persistence.test.ts
+@@ -202,8 +202,9 @@ describe("analysis persistence guards", () => {
+     await upsertGeneratedSpec(connection, run, []);
+     expect(connection.execute).toHaveBeenCalledWith(expect.stringContaining("LEFT JOIN features child ON child.parent_id = f.id AND child.active = 1"), [4]);
+     expect(connection.execute).toHaveBeenCalledWith(expect.stringContaining("AND child.id IS NULL"), [4]);
+-    // 空合并列表(极端情形)下没有任何重新激活 upsert:工作台全下线是诚实状态
+-    expect(connection.execute).toHaveBeenCalledTimes(2);
++    // 空合并列表(极端情形)下没有任何重新激活 upsert:工作台全下线是诚实状态；
++    // 第三次调用是每轮合并例行的 generated 父级清空（本轮零声明 = 全部回到顶级）。
++    expect(connection.execute).toHaveBeenCalledTimes(3);
+   });
+ 
+   it("reactivates carried features passed in the merged spec, not just AI output", async () => {
+@@ -220,6 +221,98 @@ describe("analysis persistence guards", () => {
+   });
+ });
+ 
++describe("capability domain grouping (features.parent_id)", () => {
++  const feature = (name: string, parentKey: string | null = null) => ({ name, summary: name, parentKey, scenarios: [] });
++
++  /**
++   * 记录全部调用的连接 stub：features 插入按名字返回固定 id，父级写与清空单独可筛。
++   * childParentIds 模拟库内仍挂着父级的活跃行（generated 行已清空，剩下的就是 manual 子行）。
++   */
++  function groupingConnection(ids: Record<string, number>, childParentIds: number[] = []) {
++    const calls: Array<[string, unknown[]]> = [];
++    const connection = {
++      execute: vi.fn(async (sql: string, params: unknown[] = []) => {
++        calls.push([sql, params]);
++        if (sql.includes("INSERT INTO features")) return [{ insertId: ids[params[1] as string] }];
++        if (sql.includes("DISTINCT parent_id")) return [childParentIds.map((parentId) => ({ parentId }))];
++        return [{}];
++      }),
++    } as unknown as PoolConnection;
++    const parentWrites = () => calls.filter(([sql]) => sql.includes("SET parent_id = ?"));
++    const clearCall = () => calls.find(([sql]) => sql.includes("SET parent_id = NULL"));
++    return { connection, calls, parentWrites, clearCall };
++  }
++
++  it("clears last round's parent when this round declares none", async () => {
++    // 上一轮 Auth 挂在 Platform 下；本轮两个功能都未声明父级 → 旧 parent_id 必须清掉，
++    // 不得残留（残留正是功能树/地图/导出里功能凭空消失的根因）。
++    const { connection, clearCall, parentWrites } = groupingConnection({ Auth: 1, Platform: 2 });
++    await upsertGeneratedSpec(connection, run, [feature("Auth"), feature("Platform")]);
++    expect(clearCall()).toEqual([
++      "UPDATE features SET parent_id = NULL WHERE product_id = ? AND source = 'generated' AND parent_id IS NOT NULL",
++      [4],
++    ]);
++    expect(parentWrites()).toEqual([]);
++  });
++
++  it("drops the declaration when the declared parent is absent this round, without failing", async () => {
++    // 父功能本轮不在合并结果里：旧 parent_id 已清、新声明无处解析 → 保持未分组，分析照常完成。
++    const { connection, clearCall, parentWrites } = groupingConnection({ Auth: 1 });
++    await expect(upsertGeneratedSpec(connection, run, [feature("Auth", "Ghost parent")])).resolves.toBeUndefined();
++    expect(clearCall()).toBeDefined();
++    expect(parentWrites()).toEqual([]);
++  });
++
++  it("applies a valid two-level declaration with a source-guarded write", async () => {
++    const { connection, parentWrites } = groupingConnection({ Auth: 1, Platform: 2 });
++    await upsertGeneratedSpec(connection, run, [feature("Auth", "Platform"), feature("Platform")]);
++    expect(parentWrites()).toEqual([
++      ["UPDATE features SET parent_id = ? WHERE id = ? AND active = 1 AND source = 'generated'", [2, 1]],
++    ]);
++  });
++
++  it("keeps the tree two levels: a feature with declared children cannot become a child", async () => {
++    // A→B、B→C 是三级链：B 已被 A 声明为父级，B 自己的子级声明不落库（B 保持顶级）。
++    const { connection, parentWrites } = groupingConnection({ A: 1, B: 2, C: 3 });
++    await upsertGeneratedSpec(connection, run, [feature("A", "B"), feature("B", "C"), feature("C")]);
++    expect(parentWrites()).toEqual([
++      ["UPDATE features SET parent_id = ? WHERE id = ? AND active = 1 AND source = 'generated'", [2, 1]],
++    ]);
++  });
++
++  it("rejects cyclic declarations", async () => {
++    // A→B 且 B→A：环上每个节点都既是父又是子，两条声明都不落库。
++    const { connection, parentWrites } = groupingConnection({ A: 1, B: 2 });
++    await upsertGeneratedSpec(connection, run, [feature("A", "B"), feature("B", "A")]);
++    expect(parentWrites()).toEqual([]);
++  });
++
++  it("rejects self-parenting declarations, including normalized name matches", async () => {
++    const { connection, parentWrites } = groupingConnection({ Auth: 1 });
++    await upsertGeneratedSpec(connection, run, [feature("Auth", " auth ")]);
++    expect(parentWrites()).toEqual([]);
++  });
++
++  it("keeps a feature with active manual children top-level", async () => {
++    // A 下挂着人工子功能（manual 行的 parent_id 不归自动分析清）：A 再当子级会压出第三级，
++    // 声明不落库，A 保持顶级。
++    const { connection, parentWrites } = groupingConnection({ A: 1, B: 2 }, [1]);
++    await upsertGeneratedSpec(connection, run, [feature("A", "B"), feature("B")]);
++    expect(parentWrites()).toEqual([]);
++  });
++
++  it("never touches manual rows: every grouping write is generated-guarded", async () => {
++    const { connection, calls } = groupingConnection({ Auth: 1, Platform: 2 });
++    await upsertGeneratedSpec(connection, run, [feature("Auth", "Platform"), feature("Platform")]);
++    const groupingStatements = calls.filter(([sql]) => sql.includes("parent_id"));
++    expect(groupingStatements.length).toBeGreaterThan(0);
++    for (const [sql] of groupingStatements) {
++      if (sql.includes("DISTINCT parent_id")) continue; // 只读查询，不限 source
++      expect(sql).toContain("source = 'generated'");
++    }
++  });
++});
++
+ describe("loadPreviousSpecText (P0 anchoring loader)", () => {
+   function executeWith(version: unknown[], features: unknown[], scenarios: unknown[]): Execute {
+     return vi.fn(async (sql: string) => {
+diff --git a/tests/clear-manual-feature-parents.test.ts b/tests/clear-manual-feature-parents.test.ts
+new file mode 100644
+index 0000000..12da8f7
+--- /dev/null
++++ b/tests/clear-manual-feature-parents.test.ts
+@@ -0,0 +1,88 @@
++import { describe, expect, it } from "vitest";
++import fs from "node:fs";
++import os from "node:os";
++import path from "node:path";
++import { runClearManualFeatureParents, type ClearConnection } from "../scripts/clear-manual-feature-parents";
++
++/** 内存连接 stub：products/features 两张小表，记录全部写语句。 */
++function stubConnection(options: { productId?: number | null; children?: Array<{ id: number; name: string; parentId: number; parentName: string | null }> } = {}) {
++  const statements: Array<[string, unknown[]]> = [];
++  const productId = options.productId === undefined ? 7 : options.productId;
++  const connection: ClearConnection & { statements: Array<[string, unknown[]]> } = {
++    statements,
++    async execute(statement: string, parameters: unknown[] = []) {
++      statements.push([statement, parameters]);
++      if (statement.includes("FROM products")) return [productId === null ? [] : [{ id: productId }]];
++      if (statement.includes("f.parent_id AS parentId")) return [options.children ?? []];
++      return [{ affectedRows: 1 }];
++    },
++    async beginTransaction() {},
++    async commit() {},
++    async rollback() {},
++    release() {},
++  };
++  return connection;
++}
++
++const children = [
++  { id: 11, name: "人工子功能 A", parentId: 3, parentName: "平台能力" },
++  { id: 12, name: "人工子功能 B", parentId: 4, parentName: null },
++];
++
++describe("clear manual feature parents (one-off ops script)", () => {
++  it("dry-run lists manual children without writing", async () => {
++    const connection = stubConnection({ children });
++    const result = await runClearManualFeatureParents({ productSlug: "radar", connection });
++    expect(result.ok).toBe(true);
++    expect(result.applied).toBe(false);
++    expect(result.children).toEqual(children);
++    expect(connection.statements.some(([sql]) => sql.startsWith("UPDATE"))).toBe(false);
++  });
++
++  it("apply backs up current parents, then clears manual rows only", async () => {
++    const backupDir = fs.mkdtempSync(path.join(os.tmpdir(), "manual-parent-clears-"));
++    const connection = stubConnection({ children });
++    const result = await runClearManualFeatureParents({ productSlug: "radar", apply: true, backupDir, connection });
++    expect(result.ok).toBe(true);
++    expect(result.applied).toBe(true);
++    const update = connection.statements.find(([sql]) => sql.startsWith("UPDATE features SET parent_id = NULL"));
++    expect(update?.[0]).toBe("UPDATE features SET parent_id = NULL WHERE product_id = ? AND source = 'manual' AND parent_id IS NOT NULL");
++    expect(update?.[1]).toEqual([7]);
++    const backup = JSON.parse(fs.readFileSync(result.backupPath!, "utf8"));
++    expect(backup).toMatchObject({ kind: "manual-parent-clear-backup", productSlug: "radar" });
++    expect(backup.rows).toEqual([{ id: 11, parentId: 3 }, { id: 12, parentId: 4 }]);
++  });
++
++  it("apply with nothing to clear writes no backup and no update", async () => {
++    const connection = stubConnection({ children: [] });
++    const result = await runClearManualFeatureParents({ productSlug: "radar", apply: true, connection });
++    expect(result).toMatchObject({ ok: true, applied: true });
++    expect(result.backupPath).toBeUndefined();
++    expect(connection.statements.some(([sql]) => sql.startsWith("UPDATE"))).toBe(false);
++  });
++
++  it("restore replays the backup inside a transaction and requires --apply", async () => {
++    const backupDir = fs.mkdtempSync(path.join(os.tmpdir(), "manual-parent-clears-"));
++    const backupPath = path.join(backupDir, "backup.json");
++    fs.writeFileSync(backupPath, JSON.stringify({ kind: "manual-parent-clear-backup", productSlug: "radar", clearedAt: "2026-12-06", rows: [{ id: 11, parentId: 3 }] }));
++    const refused = await runClearManualFeatureParents({ productSlug: "radar", restoreFrom: backupPath, connection: stubConnection() });
++    expect(refused.ok).toBe(false);
++    expect(refused.errors.join("\n")).toContain("--apply");
++    const connection = stubConnection();
++    const restored = await runClearManualFeatureParents({ productSlug: "radar", apply: true, restoreFrom: backupPath, connection });
++    expect(restored).toMatchObject({ ok: true, applied: true, restored: 1 });
++    const update = connection.statements.find(([sql]) => sql.startsWith("UPDATE features SET parent_id = ?"));
++    expect(update?.[1]).toEqual([3, 11, 7]);
++  });
++
++  it("refuses an unknown product and a mismatched backup", async () => {
++    const unknown = await runClearManualFeatureParents({ productSlug: "ghost", connection: stubConnection({ productId: null }) });
++    expect(unknown.ok).toBe(false);
++    const backupDir = fs.mkdtempSync(path.join(os.tmpdir(), "manual-parent-clears-"));
++    const backupPath = path.join(backupDir, "backup.json");
++    fs.writeFileSync(backupPath, JSON.stringify({ kind: "manual-parent-clear-backup", productSlug: "other", clearedAt: "2026-12-06", rows: [] }));
++    const mismatched = await runClearManualFeatureParents({ productSlug: "radar", apply: true, restoreFrom: backupPath, connection: stubConnection() });
++    expect(mismatched.ok).toBe(false);
++    expect(mismatched.errors.join("\n")).toContain("不匹配");
++  });
++});

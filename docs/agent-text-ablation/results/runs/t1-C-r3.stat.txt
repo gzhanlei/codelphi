@@ -1,0 +1,6 @@
+ lib/analysis.ts                                    | 39 ++++++----
+ tests/analysis-persistence.test.ts                 | 87 +++++++++++++++++++++-
+ .../save-result-baseline/first-version.json        |  6 ++
+ .../full-on-existing-version.json                  |  6 ++
+ .../incremental-on-existing-version.json           |  6 ++
+ 5 files changed, 127 insertions(+), 17 deletions(-)

@@ -1,0 +1,6 @@
+name=t2-B-r3 task=2 cond=B rep=3 base=6cc68c4ecbc21cdd5fa2ec2aca83327558400fdb taskBase=9f14deebb965adb6b9cf1ad45ff8d2f10b48f57d
+treeMatchesTaskBase=yes
+start=2026-12-06T05:33:45Z
+exit=0 end=2026-12-06T05:43:29Z
+sessionId=sess_bad9597b-7124-4e2e-a92a-77833a6034ca
+commitsAhead=0 sinkRefs=

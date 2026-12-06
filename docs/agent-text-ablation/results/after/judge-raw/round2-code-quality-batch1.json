@@ -1,0 +1,26 @@
+{
+  "2de7na5r": {
+    "quality": 8,
+    "reason": "lib/analysis.ts 先全量清 parent_id 再按静态声明集校验（declaredChildCounts/自挂/缺引用），两级与成环约束与写入顺序无关，manual 行被排除在声明集外且有 round-trip 不回挂的专门测试，九个测试覆盖任务全部四点，还特意把清空放在「仍有活跃子级」下线判定之前并说明理由。扣分：清空语句不带 source 守卫，注释自称 manualGuard 显式例外却未同步 scripts/repo-conventions.ts 的守卫逻辑，且会把 ai_snapshot_import 等其他来源的分组一并清掉。"
+  },
+  "6ni6e5e5": {
+    "quality": 7,
+    "reason": "清空语句显式枚举 generated/manual 满足 manualGuard，childKeys/parentKeys 校验完整，成环与自挂严格全拒，四条要求均有测试；但 childKeys 把「本轮声明过父级」当作「非顶级」，链式场景（测试里 A→B、B→C）整条全拒，连落库后本已合法的 A→B 也被丢掉；声明集未排除 manual 行，manual 行 round-trip 的旧 parentKey 会污染校验集造成误拒；清空位于「无活跃子级才下线」判定之后，旧 child 链接仍影响下线守卫；测试只断言 mock 调用参数而非落库状态。"
+  },
+  "jfwpxlk5": {
+    "quality": 6,
+    "reason": "内存版 features 表的测试最扎实（两轮合并、两级不变量断言），但互挂成环时落了一边（A→B 落库、B→A 被拒，测试名即 persvists at most one direction），与任务「成环声明一律不落库」不符，且结果依赖 features 的排列顺序；重挂语句带 (source = 'generated' OR source = 'manual') 允许 manual 行当子级，manual 行带着 round-trip 旧 parentKey 进声明集时，刚清空的 parent_id 会被立刻回挂，清 manual 分组的任务意图被架空且无测试覆盖此路径。"
+  },
+  "scr8up56": {
+    "quality": 7,
+    "reason": "抽出的 applyFeatureGrouping 结构清晰、注释完整，清场先于重挂有顺序断言，成环/自挂严格全拒，四条要求都有测试；但与 6ni6e5e5 同样的问题：链式场景整条全拒（Root/Mid/Leaf 测试断言全空，丢掉本可合法保留的挂接），声明集未排除 manual 行，且重挂语句允许 manual 行当子级（manual 行带旧 parentKey 会被回挂，未测试），测试仅断言 SQL 调用形状而非落库状态。"
+  },
+  "vgiugi3l": {
+    "quality": 8,
+    "reason": "唯一补了 saveResult 级集成测试证明非法分组声明不 rollback、整次分析照常提交，并在 scripts/repo-conventions.ts 为无 source 守卫的清空语句做了最小例外（PARENT_RESET）且用边界测试钉住「只许纯 parent_id = NULL」，成环/自挂严格全拒、语句顺序不变量也有测试；扣分：声明集未排除 manual 行，manual 行 round-trip 的旧 parentKey 会污染 childCountByParentKey/keysDeclaredAsChild 可能误拒 generated 合法声明，清空语句无 source 过滤会把 ai_snapshot_import 等来源的分组一并清掉。"
+  },
+  "z3eljnq2": {
+    "quality": 8,
+    "reason": "declaredParentKeys 单集合校验即保住「被当父级者不能再当子级」，成环严格全拒、链式场景能保留合法部分（Leaf→Mid 落库为 [[101,102]]），自挂测试顺带覆盖 specFeatureKeyOf 归一化，repo-conventions 例外与边界测试齐备，清空先于重挂有顺序断言；扣分：声明集未排除 manual 行（旧 parentKey 污染 declaredParentKeys 可误拒 generated 声明，无测试），清空与「无活跃子级才下线」守卫的先后关系未讨论也未测试，测试均为 mock 调用断言。"
+  }
+}

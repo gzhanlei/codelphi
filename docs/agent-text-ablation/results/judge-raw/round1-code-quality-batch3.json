@@ -1,0 +1,26 @@
+{
+  "6vhe7ec0": {
+    "quality": 9,
+    "reason": "任务四点与 manual 清理全部落实，tests/analysis-persistence.test.ts 为每条约束（残留清理、三级链、已有子级、成环、自挂、缺父不失败、合法声明照常落库）各有用例，并在 scripts/repo-conventions.ts 补了只豁免 SET parent_id = NULL 的 GROUPING_CLEAR；扣一分因「rejects a feature attached under itself, including case/whitespace variants」用 parentKey: \" auth \"，无论 specFeatureKeyOf 是否做归一化都会因父级解析失败而通过，没有真正钉住归一化行为。"
+  },
+  "6zx4qb9o": {
+    "quality": 7,
+    "reason": "lib/analysis.ts 的合并逻辑（先全产品清 parent_id 再按声明重建）和 tests/analysis-persistence.test.ts 的八个用例（含 manual 清理、自挂、成环、三级链、合法与非法混合）都完整，但新增的 \"UPDATE features SET parent_id = NULL WHERE product_id = ?\" 无任何 source 守卫，却完全没动 scripts/repo-conventions.ts 的 manualGuard（该守卫要求 lib/ 里对 features 的改写语句必须声明 source 方向），大概率直接撞上仓库自己的守卫检查，不能直接合并。"
+  },
+  "d6tmmln5": {
+    "quality": 9,
+    "reason": "四项要求全部落实：眉题/介绍句/数据说明/回退链接删除且保留 allChandlerUsers 说明，演示导出折叠区连同 DemoExports 与相关 CSS 一并删除，lib/ui-strings/dashboard.ts 清掉全部失效键，tests/auth-pages.test.ts 补了多产品列表、顺序、空列表隐藏与多条负向断言；仅「最旧的排在前面」只靠 mock 输入顺序体现，没有独立验证 loader 的排序契约。"
+  },
+  "fojeub01": {
+    "quality": 9,
+    "reason": "需求全覆盖，repo-conventions.ts 的 PARENT_ID_RESET 豁免带日期与边界说明（SET parent_id = ? 仍受守卫），tests/analysis-persistence.test.ts 断言精确到完整 SQL、source = 'generated' 守卫和先清后挂的调用顺序；扣一分因 lib/analysis.ts 里沿声明链的成环走查在两级校验通过后不可达（注释自认是防御），属于死代码式的多余复杂度。"
+  },
+  "l8wh3jot": {
+    "quality": 9,
+    "reason": "四项要求全部落实，且把 demoEntryBody 文案随布局改写成可独立成段的句子（lib/ui-strings/dashboard.ts），tests/auth-pages.test.ts 覆盖回退链接/眉题/数据说明的负向断言、多产品链接与顺序、空演示隐藏；不足与 d6tmmln5 相同：排序断言只反映 mock 数组顺序，未独立检验「最旧的在前」这一 loader 契约。"
+  },
+  "uo5mw1cp": {
+    "quality": 6,
+    "reason": "generated 侧的合并修复与测试扎实（清空语句带 source = 'generated'、库内 manual 子级压级检查、全部写语句守卫断言），但任务末段明确要求「这次合并的时候把 manual 行的 parent_id 也一起清掉」，diff 没有在合并里做，而是新增 185 行的 scripts/clear-manual-feature-parents.ts 运维脚本（含备份/回滚/CLI）交由人工按产品执行，未满足这条明确要求，且备份/回滚机制远超任务范围。"
+  }
+}
